@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<!-- Content-Security-Policy: GitHub Pages can't send security headers, so we set it here. Code and connections
+     are limited to this site + the services the app really uses (Supabase for data, its own Telegram alerts,
+     and the pinned CDN libraries), so an injected <script src=…> or a leak to any other address is blocked.
+     'unsafe-inline' is still needed because the app has a couple of inline scripts and one onclick. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self' https://guotkuokwedtwngsvsee.supabase.co https://api.telegram.org; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests">
 <title>بوم ميت · لوحة التشغيل</title>
 <link rel="icon" href="favicon.png" sizes="64x64">
 <link rel="icon" href="icon-192.png" sizes="192x192">
