@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Readex+Pro:wght@500;600;700&family=Outfit:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=115">
+<link rel="stylesheet" href="styles.css?v=116">
 <script>(function(){var t;try{t=localStorage.getItem('boom-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script>
 <style>
 /* splash: shows instantly while the app loads (no black screen) */
@@ -49,17 +49,17 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js" integrity="sha384-Kk5SjBOKprEnGfyBWfD2zROFd1Cu8kwOXxG2GIhYPcoDL2rBJS9P8Ud1ZMy4412a" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
-<script src="config.js?v=115"></script>
-<script src="i18n.js?v=115"></script>
-<script src="engine.js?v=115"></script>
-<script src="app.js?v=115"></script>
-<script src="pages-ops.js?v=115"></script>
-<script src="pages-fin.js?v=115"></script>
-<script src="pages-setup.js?v=115"></script>
+<script src="config.js?v=116"></script>
+<script src="i18n.js?v=116"></script>
+<script src="engine.js?v=116"></script>
+<script src="app.js?v=116"></script>
+<script src="pages-ops.js?v=116"></script>
+<script src="pages-fin.js?v=116"></script>
+<script src="pages-setup.js?v=116"></script>
 <script>
 /* Service hold: from 7 Dec 2026 00:00 Cairo (22:00 UTC) the dashboard shows a notice instead of the app. Remove this block to reopen. */
 (function(){var HOLD=Date.UTC(2026,11,6,22,0,0);
-function lock(){document.title='Boom Meat';document.body.innerHTML='<div style="position:fixed;inset:0;display:grid;place-items:center;background:#F5F2EE;font-family:Cairo,system-ui,sans-serif;direction:rtl;text-align:center;padding:24px"><div style="max-width:440px;background:#fff;border-radius:24px;padding:36px 28px;box-shadow:0 20px 60px -20px rgba(42,31,27,.25)"><img src="boom-logo.png" alt="Boom Meat" style="width:96px;margin-bottom:18px"><h1 style="font-size:22px;margin:0 0 12px;color:#2A1F1B">النظام متوقف مؤقتًا</h1><p style="font-size:16px;line-height:1.8;color:#5a4a44;margin:0 0 8px">تم إيقاف الخدمة مؤقتًا لحين سداد المستحقات المتأخرة.</p><p style="font-size:16px;line-height:1.8;color:#5a4a44;margin:0">للاستفسار يرجى التواصل مع وياك على <a href="https://wa.me/201101216597" style="color:#D2452F;font-weight:700" dir="ltr">01101216597</a></p></div></div>';}
+function lock(){document.title='Boom Meat';document.body.innerHTML='<div style="position:fixed;inset:0;display:grid;place-items:center;background:#F5F2EE;font-family:Cairo,system-ui,sans-serif;direction:rtl;text-align:center;padding:24px"><div style="max-width:440px;background:#fff;border-radius:24px;padding:36px 28px;box-shadow:0 20px 60px -20px rgba(42,31,27,.25)"><img src="boom-logo.png" alt="Boom Meat" style="width:96px;margin-bottom:18px"><h1 style="font-size:22px;margin:0 0 12px;color:#2A1F1B">النظام متوقف مؤقتًا</h1><p style="font-size:16px;line-height:1.8;color:#5a4a44;margin:0">للاستفسار يرجى التواصل مع وياك على <a href="https://wa.me/201101216597" style="color:#D2452F;font-weight:700" dir="ltr">01101216597</a></p></div></div>';}
 if(Date.now()>=HOLD){lock();return}
 UI.boot();var t=setInterval(function(){if(Date.now()>=HOLD){clearInterval(t);lock()}},30000);})();
 </script>
