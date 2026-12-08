@@ -446,7 +446,7 @@ PAGES.worker = () => {
       <div class="pad">${['7', '8', '9', '4', '5', '6', '1', '2', '3', pc ? '' : '.', '0', '⌫'].map(k => k ? `<button data-act="wk-key" data-arg="${k}"${k === '⌫' ? ' aria-label="امسح رقم" title="امسح رقم"' : ''}>${k}</button>` : '<span></span>').join('')}</div></div>
       <div class="wk-side">
         <div class="wk-sum"><div><span>المتاح في المخزن</span><b>${show(av, it.unit)}</b></div><div><span>اتصرف قبل كده</span><b>${show(already, it.unit)}</b></div><div class="tot"><span>الإجمالي بعد الصرف</span><b>${show(already + g, it.unit)}</b></div></div>
-        ${!pc && already + g > lim ? `<div class="note bad">هتعدّي حد ${s.settings.issueLimitKg} كجم للصنف ده. الصرف هيتسجل، وهيروح تنبيه للمالك على تليجرام.</div>` : ''}
+        ${!pc && g <= av && already + g > lim ? `<div class="note bad">هتعدّي حد ${s.settings.issueLimitKg} كجم للصنف ده. الصرف هيتسجل، وهيروح تنبيه للمالك على تليجرام.</div>` : ''}
         ${g > av ? `<div class="note bad">الكمية أكبر من المتاح في المخزن.</div>` : ''}
         <button class="btn p lg" data-act="wk-go" ${g > 0 && g <= av ? '' : 'disabled'}>${ic('check')} ${g > 0 ? `تأكيد صرف ${show(g, it.unit)}` : pc ? 'اكتب العدد الأول' : 'اكتب الوزن الأول'}</button>
         <span class="crumb wk-hint">بعد التأكيد مينفعش تعدّل. لو غلطت ابعت طلب تصحيح.</span></div></div></div>` : ''}
@@ -476,7 +476,7 @@ ACTS['wk-packdone'] = id => { const b = E.batchById(id), outs = b.outputs || [];
   if (!outs.length) { toast('سجّل عدد العبوات الناتجة الأول', 'bad'); const f = document.getElementById('bo-n'); if (f) f.focus(); return; }
   modal('قفل التقفيل', `<div style="font-size:17px">هتقفل التقفيل على <b>${esc(b.no)}</b>: <b>${kgf(E.batchOutKg(b))} كجم</b> في <b>${outs.reduce((a, o) => a + o.count, 0).toLocaleString('en-US')}</b> عبوة. المشرف هيراجع ويقفل التشغيلة.</div><div class="note">اتأكد إنك سجّلت كل الأكياس والاستيكرات والعبوات. بعد القفل التعديل من عند المشرف.</div>`,
   { saveText: 'أيوه، قفلت التقفيل', save: async () => { await E.finishPack({ batchId: id }); toast(`${b.no} مستنية القفل النهائي من المشرف`, 'ok'); WK.batch = null; } }); };
-ACTS['wk-view'] = v => { WK.view = v; WK.batch = null; WK.item = null; WK.qty = ''; U.render(); };
+ACTS['wk-view'] = v => { WK.view = v; WK.batch = null; WK.item = null; WK.qty = ''; WK.q = ''; U.render(); };
 ACTS['wk-run'] = id => { WK.run = id; BU.item = ''; BU.q = ''; WK.item = null; WK.qty = ''; WK.q = ''; WK.sub = ''; WK.cutCat = 'meat'; U.render(); };
 function workerCut(views) {
   const runs = (S().docs.butcheries || []).filter(x => x.status === 'open');
@@ -540,8 +540,8 @@ function cutPackCard(r) {
 ACTS['wkc-go'] = id => { const it = E.item(WK.item), g = toG(WK.qty), r = (S().docs.butcheries || []).find(x => x.id === id);
   modal('تأكيد الصرف', `<div style="font-size:18px">هتصرف <b>${kgf(g)} كجم ${esc(it.name)}</b> على تشغيلة الجزارة <b>${esc(r.no)}</b>.</div>`,
     { saveText: 'أيوه، صرف', save: async () => { await E.butcheryIssue({ id, itemId: it.id, qty: g }); toast(`اتصرف ${kgf(g)} كجم ${it.name} ✓`, 'ok'); WK.item = null; WK.qty = ''; } }); };
-ACTS['wk-batch'] = id => { WK.batch = id; WK.item = null; WK.qty = ''; U.render(); };
-ACTS['wk-cat'] = c => { WK.cat = c; WK.sub = ''; WK.item = null; WK.qty = ''; U.render(); };
+ACTS['wk-batch'] = id => { WK.batch = id; WK.item = null; WK.qty = ''; WK.q = ''; U.render(); };
+ACTS['wk-cat'] = c => { WK.cat = c; WK.sub = ''; WK.item = null; WK.qty = ''; WK.q = ''; U.render(); };
 ACTS['wk-sub'] = x => { WK.sub = x || ''; WK.item = null; WK.qty = ''; U.render(); };
 ACTS['wk-item'] = id => { WK.item = id; WK.qty = ''; U.render(); const q = document.getElementById('wk-qty'); if (q) q.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); };
 ACTS['wk-key'] = k => { if (k === '.' && WK.item && E.item(WK.item).unit === 'pc') return; if (k === '⌫') WK.qty = WK.qty.slice(0, -1); else if (k === '.') { if (!WK.qty.includes('.')) WK.qty = (WK.qty || '0') + '.'; } else if (WK.qty.length < 7 && !(WK.qty.includes('.') && WK.qty.split('.')[1].length >= 3)) WK.qty = (WK.qty === '0' ? '' : WK.qty) + k; U.render(); };

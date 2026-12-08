@@ -26,7 +26,7 @@ PAGES.orders = () => {
       <div class="oc-d"><b>${fm(ogrand(o))} ج</b><small>${E.ORDER_METHODS[o.method] || ''}${o.proof ? (o.proof.status === 'ok' ? ' · ✅ التحويل وصل' : o.proof.status === 'rejected' ? ' · ❌ التحويل موصلش' : ' · 📎 صورة تحويل مستنية') : ''}${o.card && o.card.status === 'paid' ? ' · 💳 الفيزا اتدفعت' : ''}</small></div>
       <div class="oc-e"><span class="pill ${OSTAT[o.status][0]}">${OSTAT[o.status][1]}</span>${o.status === 'approved' ? (o.receiptNo ? '<span class="pill ok">اتحصّل</span>' : o.paidAmount ? '<span class="pill warn">باقي التوصيل</span>' : '<span class="pill warn">لسه متحصلش</span>') : ''}${o.status === 'approved' && !o.sentAt ? '<span class="pill info">مستني الإرسال</span>' : ''}${ostage(o)}${fbPill(o)}</div>
       <span class="oc-go" aria-hidden="true">${ic('menu')}</span></a>`;
-  page('طلبات واتساب', `<div class="kpis"><div class="kpi main"><small>مستنية موافقة</small><b>${pend.length}</b><span class="t">${fm0(sumBy(pend, ogrand))} ج شامل الضريبة والتوصيل</span></div>
+  page('طلبات واتساب', `<div class="kpis"><div class="kpi main"><small>مستنية موافقة</small><b>${pend.length}</b><span class="t">${fm0(sumBy(pend, ogrand))} ج شامل التوصيل</span></div>
       <div class="kpi"><small>متوافق عليها ولسه متحصلتش</small><b>${unpaid.length}</b><span class="t">${fm0(sumBy(unpaid, o => ogrand(o) - (o.paidAmount || 0)))} ج</span></div></div>
     <div class="bar">${tb.html}${searchBox('oq', 'ابحث برقم الطلب أو الاسم أو التليفون')}</div>
     <div class="ocs">${rows.map(card).join('') || '<div class="card"><div class="bd"><div class="empty">مفيش طلبات هنا</div></div></div>'}</div>
@@ -173,7 +173,7 @@ ACTS['rv-eta'] = t => { const o = ordOf(U.route ? U.route().id : location.hash.s
 ACTS['rv-approve'] = async id => {
   const o = ordOf(id), d = draftOf(o), fee = Math.round((parseFloat(d.fee) || 0) * 100);
   if (fee < 0 || fee > 100000) return toast('رسوم التوصيل مش منطقية', 'bad');
-  if (!d.eta.trim()) { const el = document.getElementById('rv-eta'); if (el) { el.focus(); U.pinError && U.pinError(el, 'اكتب ميعاد التوصيل أو اختار واحد'); } return; }
+  if (!d.eta.trim()) { const el = document.getElementById('rv-eta'); if (el) el.focus(); toast('اكتب ميعاد التوصيل أو اختار واحد', 'bad'); return; }
   const r = await run(() => E.decideOrder({ id, action: 'approve', deliveryFee: fee, eta: etaOf(d), note: d.note.trim() }), 'اتوافق على الطلب. راجع وابعت للعميل');
   if (r) delete ODRAFT[id];
 };

@@ -322,6 +322,7 @@ window.BOOM_EN = {
   'كيلو': 'kg',
   'الوضع النهاري': 'Light mode',
   'شامل الضريبة': 'incl. VAT',
+  'شامل التوصيل': 'incl. delivery',
   'الطلبات دي جاية من بوت الواتساب.': 'These orders come from the WhatsApp bot.',
   'الموافقة': 'Approving',
   'بتعمل فاتورة آجل على العميل وبتخصم من الفريزر. ولما الفلوس تتحصّل عند التسليم (كاش أو إنستاباي) دوس': 'creates a credit invoice for the customer and takes the packs out of the freezer. When the money is collected on delivery (cash or InstaPay), tap',

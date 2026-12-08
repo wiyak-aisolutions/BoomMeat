@@ -852,8 +852,11 @@ async function bootLive() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   window.addEventListener('online', refresh);
   window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
-  SB.channel('erp-ping').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'erp_ping' }, async payload => {
-    if (payload.new && payload.new.version > VERSION) { await loadState(); await countRequests().catch(() => {}); if (!document.querySelector('.ov') && !document.activeElement.matches('input,select,textarea')) render(); }
+  let pingT = 0; // several saves in a row download the books once, and a screen in the background waits until it is opened again
+  SB.channel('erp-ping').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'erp_ping' }, payload => {
+    if (!payload.new || payload.new.version <= VERSION || document.visibilityState !== 'visible') return;
+    clearTimeout(pingT);
+    pingT = setTimeout(async () => { if (payload.new.version > VERSION) { try { await loadState(); await countRequests().catch(() => {}); if (!document.querySelector('.ov') && !document.activeElement.matches('input,select,textarea')) render(); } catch (_) { /* the next save or wake tries again */ } } }, 1500);
   }).subscribe();
 }
 
