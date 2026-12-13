@@ -271,7 +271,7 @@ table.t tr.muted td{color:var(--muted);text-decoration:line-through}
 /* invoice / label print */
 .inv{background:#fff;color:#1B1D21;max-width:860px;margin:0 auto;padding:32px 36px;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:18px;font-size:13.5px}
 .inv table{width:100%;border-collapse:collapse}
-@media screen{.sheet>.inv{max-width:min(860px,100%);overflow-x:auto}} /* a wide table inside the document scrolls in its own box instead of pushing the whole page sideways on a phone */
+@media screen{.inv{max-width:min(860px,100%);min-width:0;overflow-x:auto}} /* a wide table inside the document scrolls in its own box instead of pushing the whole page sideways on a phone */
 .inv th{background:#F6ECEA;color:#8E1B22;font-size:12px;padding:8px;text-align:start}
 .inv td{padding:8px;border-bottom:1px solid #EEE6E4}
 .inv td.n,.inv th.n{text-align:end;font-variant-numeric:tabular-nums}

@@ -387,7 +387,7 @@ function chime() {
 function notifyNew(unread) {
   if (LAST_UNREAD !== null && unread > LAST_UNREAD) chime();
   LAST_UNREAD = unread;
-  document.title = (unread ? `(${unread}) ` : '') + 'بوم ميت · لوحة التشغيل';
+  document.title = (unread ? `(${unread}) ` : '') + (LANG === 'en' ? 'Boom Meat · Operations' : 'بوم ميت · لوحة التشغيل');
 }
 ACTS.sound = () => { try { localStorage.setItem('boom-sound', soundOn() ? 'off' : 'on'); } catch (_) { /* private mode */ } unlockAudio(); if (soundOn()) chime(); toast(soundOn() ? 'صوت التنبيهات شغال' : 'صوت التنبيهات اتقفل', 'ok'); const m = document.getElementById('acctmenu'); if (m) m.remove(); };
 // follow the phone's light/dark setting unless the user picked one

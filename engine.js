@@ -1370,10 +1370,12 @@ function orderPayLink({ id, url, intentionId, paymobOrderId, ref, amountCents })
 }
 function orderCardPaid({ paymobOrderId, ref, txId, amountCents, pan }) { // Paymob callback, HMAC already verified by the paymob function
   return tx(() => {
-    const pid = String(paymobOrderId || ''), oid = String(ref || '').replace(/-[A-Z0-9]{1,8}$/, '');
-    const o = orders().find(x => x.method === 'card' && ((pid && (x.payRefs || []).includes(pid)) || (oid && x.id === oid)));
+    // Only the Paymob order id is covered by the callback's signature; `ref` (merchant_order_id) is not, so it is never used to pick the order.
+    const pid = String(paymobOrderId || ''); txId = String(txId || ''); need(txId, 'عملية Paymob من غير رقم');
+    const used = orders().find(x => x.card && x.card.txId === txId);
+    if (used) return { id: used.id, notify: null, problem: 'duplicate' }; // Paymob retries callbacks; one transaction never pays a second order
+    const o = orders().find(x => x.method === 'card' && pid && (x.payRefs || []).includes(pid));
     if (!o) { alert('bad', 'order', `💳⚠️ دفع Paymob وصل لطلب مش معروف\nالمبلغ ${money(amountCents)} · عملية ${txId}\nراجع لوحة Paymob`); return { notify: null, problem: 'no_order' }; }
-    if (o.card && o.card.txId === String(txId)) return { id: o.id, notify: null, problem: 'duplicate' }; // Paymob retries callbacks
     if (o.receiptNo || (o.card && o.card.status === 'paid') || o.status === 'rejected' || !isInt(amountCents) || amountCents !== orderGrand(o)) {
       alert('bad', 'order', `💳⚠️ دفع Paymob على طلب ${o.no} محتاج مراجعة\nالمبلغ ${money(amountCents)} (المطلوب ${money(orderGrand(o))}) · عملية ${txId}\n${o.status === 'rejected' ? 'الطلب مرفوض: رجّع الفلوس من لوحة Paymob' : o.receiptNo || o.card ? 'الطلب مدفوع قبل كده: دفع مكرر' : 'المبلغ مختلف'}`, { type: 'order', id: o.id, no: o.no });
       if (o.test) S.alerts[S.alerts.length - 1].tg = 'test';

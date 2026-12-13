@@ -395,7 +395,7 @@ ACTS['bill-open'] = id => modal('فاتورة مجمعة للفروع', `<div cl
   <div class="fgrid"><label class="fld"><span>من</span><input class="f" id="bl-f" type="date" value="${E.monthStart(E.today())}" max="${E.today()}"></label><label class="fld"><span>إلى</span><input class="f" id="bl-t" type="date" value="${E.today()}" max="${E.today()}"></label></div>`,
   { saveText: 'اعرض الفاتورة', save: async () => { const from = val('bl-f'), to = val('bl-t'); if (!from || !to || from > to) throw new Error('الفترة غير صحيحة'); BILL.from = from; BILL.to = to; setTimeout(() => U.go('bill', id)); } });
 PAGES.bill = id => {
-  const s = S(); if (!BILL.from) { BILL.from = E.monthStart(E.today()); BILL.to = E.today(); }
+  const s = S(); if (!s.partners.some(x => x.id === id && x.type === 'customer')) { U.go('customers'); return; } if (!BILL.from) { BILL.from = E.monthStart(E.today()); BILL.to = E.today(); }
   const b = E.branchBill({ customerId: id, from: BILL.from, to: BILL.to }), co = s.settings.company;
   page(`فاتورة مجمعة · ${esc(b.customer.name)}`, `<div class="bar no-print"><button class="btn p" data-act="print">${ic('print')} طباعة</button><button class="btn" data-act="bill-open" data-arg="${id}">غيّر الفترة</button><span class="pill ${b.due > 0 ? 'warn' : 'ok'}">اتحصل ${fm(b.paid)}${b.due > 0 ? ` · الباقي ${fm(b.due)}` : ''}</span></div>
     <div class="inv">
@@ -420,6 +420,7 @@ PAGES.customers = () => {
       { t: 'التليفون', f: r => `<span class="mono">${esc(r.p.phone)}</span>` }, { t: 'مشتريات الشهر', n: 1, f: r => fm(r.m) }, { t: 'آخر فاتورة', f: r => r.last ? df(r.last.date) : '—' }, { t: 'إجمالي الفواتير', n: 1, f: r => fm(r.billed) }, { t: 'اتحصل', n: 1, f: r => fm(r.settled) }, { t: 'عليه', n: 1, f: r => r.bal ? `<b style="color:var(--warn)">${fm(r.bal)}</b>` : '0.00' }], rows, { onRow: r => 'customer/' + r.p.id })}</div></div>`);
 };
 PAGES.customer = id => {
+  if (!S().partners.some(x => x.id === id)) { U.go('customers'); return; }
   const s = S(), p = E.partner(id), invs = s.docs.invoices.filter(v => v.customerId === id), ms = E.monthStart(E.today());
   const st = E.partnerStatement(id);
   const prod = {}; invs.forEach(v => v.lines.forEach(l => { prod[l.productId] = (prod[l.productId] || 0) + l.qty; }));

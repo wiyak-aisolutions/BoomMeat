@@ -222,6 +222,7 @@ ACTS['b-new'] = () => modal('تشغيلة جديدة', `<div class="fgrid">
   <div class="note info">التشغيلة هتاخد رقم تلقائي. والعامل يصرف عليها من شاشة العامل.</div>`, { saveText: 'فتح التشغيلة', save: async () => { const b = await E.createBatch({ date: val('nb-d'), productId: val('nb-p'), planned: toG(val('nb-q')) }); toast(`اتفتحت ${b.no}`, 'ok'); setTimeout(() => U.go('batch', b.id)); } });
 
 PAGES.batch = id => {
+  if (!S().docs.batches.some(x => x.id === id)) { U.go('batches'); return; }
   const s = S(), b = E.batchById(id), p = E.item(b.productId), cost = canCost(), r = U.role();
   const live = b.issues.filter(i => !i.reversed);
   const inKg = E.batchKg(b), curCost = E.batchCostNow(b), runs = E.running(b);
@@ -975,6 +976,7 @@ PAGES.suppliers = () => {
       { t: 'مشتريات الشهر', n: 1, f: p => fm(sumBy(s.docs.purchases.filter(x => x.supplierId === p.id && x.date >= ms), x => x.total)) }, { t: 'إجمالي المشتريات', n: 1, f: p => fm(E.partnerTotals(p.id).billed) }, { t: 'اتدفع له', n: 1, f: p => fm(E.partnerTotals(p.id).settled) }, { t: 'المستحق له', n: 1, f: p => `<b>${fm(E.partnerBalance(p.id))}</b>` }], rows, { onRow: p => 'supplier/' + p.id, empty: 'لسه مفيش موردين. دوس "مورد جديد" وحدد أصنافه.' })}</div></div>`);
 };
 PAGES.supplier = id => {
+  if (!S().partners.some(x => x.id === id)) { U.go('suppliers'); return; }
   const p = E.partner(id); const st = E.partnerStatement(id); const s = S();
   const pur = s.docs.purchases.filter(x => x.supplierId === id);
   const itemRows = (p.items || []).map(iid => { const lines = pur.flatMap(x => x.lines.filter(l => l.itemId === iid).map(l => ({ ...l, date: x.date }))); const it = E.item(iid); return { it, qty: sumBy(lines, l => l.qty), val: sumBy(lines, l => l.value), last: lines[lines.length - 1] }; });
