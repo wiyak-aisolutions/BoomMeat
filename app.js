@@ -771,31 +771,45 @@ function busy(on) { busyN += on ? 1 : -1; let b = document.getElementById('busy'
 // request id: stays the same until a save goes through, so pressing «حفظ» again after an error the server already saved is not recorded twice
 const newRid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
 let RID = newRid();
+// only our own Arabic messages reach the screen: anything technical (English, SQL, JSON, a stack) becomes one fixed line, and the raw text goes to the console for us
+const TECH_ERR = /[{}<>]|\b(?:error|exception|violates|constraint|relation|column|syntax|null value|invalid input|does not exist|schema cache|PGRST\w*|jwt|duplicate key|permission denied|row-level security|failed|fetch|ECONN\w*|timed? ?out|abort\w*|TypeError|undefined|null|NaN|(?:22|23|42|P0)\d{3})\b|\bat .+:\d+/i;
+function safeMsg(m, fallback) {
+  m = String(m == null ? '' : m).trim();
+  if (m && m.length <= 400 && /[\u0621-\u064A]/.test(m) && !TECH_ERR.test(m)) return m;
+  if (m) console.error('[shown as a fixed message]', m);
+  return fallback || 'حصلت مشكلة، جرّب تاني';
+}
+// a dead connection must not leave «جاري الحفظ…» up forever: the request is dropped after `ms`. RID is not changed on a timeout, so saving again is not recorded twice
+const SLOW_NET = 'النت ضعيف، جرّب تاني';
+function timeLimit(ms) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return { signal: c.signal, done: () => clearTimeout(t) }; }
 async function api(op, args) {
   const { data: { session } } = await SB.auth.getSession();
   if (!session) { location.reload(); throw new Error('سجل دخول تاني'); }
   busy(true);
+  const tl = timeLimit(25000);
   try {
-    const r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify({ op, args, rid: RID }) });
-    let j = {}; try { j = await r.json(); } catch (e) { /* non-json */ }
-    if (!r.ok) throw new Error(j.error || 'السيرفر مش بيرد، جرّب تاني');
+    const r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify({ op, args, rid: RID }), signal: tl.signal });
+    let j = {}; try { j = await r.json(); } catch (e) { if (tl.signal.aborted) throw e; /* non-json */ }
+    if (!r.ok) throw new Error(safeMsg(j.error, 'السيرفر مش بيرد، جرّب تاني'));
     RID = newRid();
     return j;
-  } catch (e) { if (e instanceof TypeError) throw new Error('مفيش اتصال بالإنترنت'); throw e; }
-  finally { busy(false); }
+  } catch (e) { if (tl.signal.aborted) throw new Error(SLOW_NET); if (e instanceof TypeError) throw new Error('مفيش اتصال بالإنترنت'); throw e; }
+  finally { tl.done(); busy(false); }
 }
 async function fetchBooks() { // cost roles read the books directly; everyone else gets the copy the server filters for their screens
   if (E.ROLES[PROFILE.role] && E.ROLES[PROFILE.role].cost) {
-    const { data, error } = await SB.from('erp_state').select('version,state').eq('id', 1).single();
-    if (error) throw new Error('تعذر تحميل البيانات: ' + error.message);
+    const tl = timeLimit(20000);
+    const { data, error } = await SB.from('erp_state').select('version,state').eq('id', 1).abortSignal(tl.signal).single(); tl.done();
+    if (error) throw new Error('تعذر تحميل البيانات: ' + (tl.signal.aborted ? SLOW_NET : safeMsg(error.message)));
     return data;
   }
   const { data: { session } } = await SB.auth.getSession();
   if (!session) { location.reload(); throw new Error('سجل دخول تاني'); }
-  let r, j = {};
-  try { r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify({ op: 'state' }) }); j = await r.json(); }
-  catch (e) { throw new Error('تعذر تحميل البيانات: مفيش اتصال بالإنترنت'); }
-  if (!r.ok || !j.state) throw new Error('تعذر تحميل البيانات: ' + (j.error || 'السيرفر مش بيرد'));
+  let r, j = {}; const tl = timeLimit(20000);
+  try { r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify({ op: 'state' }), signal: tl.signal }); j = await r.json(); }
+  catch (e) { throw new Error('تعذر تحميل البيانات: ' + (tl.signal.aborted ? SLOW_NET : 'مفيش اتصال بالإنترنت')); }
+  finally { tl.done(); }
+  if (!r.ok || !j.state) throw new Error('تعذر تحميل البيانات: ' + safeMsg(j.error, 'السيرفر مش بيرد'));
   return { version: j.version, state: j.state };
 }
 async function loadState() {
@@ -835,7 +849,7 @@ function loginScreen(msg) {
     const btn = e.target.querySelector('button'); btn.disabled = true; document.getElementById('lg-err').textContent = '';
     const { error } = await SB.auth.signInWithPassword({ email: `${u}@boom-erp.local`, password: pw });
     btn.disabled = false;
-    if (error) { document.getElementById('lg-err').textContent = /invalid/i.test(error.message) ? 'اسم المستخدم أو الباسورد غلط' : /banned/i.test(error.message) ? 'طلبك لسه مستني موافقة المالك، أو الحساب موقوف' : error.message; return; }
+    if (error) { document.getElementById('lg-err').textContent = /invalid/i.test(error.message) ? 'اسم المستخدم أو الباسورد غلط' : /banned/i.test(error.message) ? 'طلبك لسه مستني موافقة المالك، أو الحساب موقوف' : /fetch|network/i.test(error.message) ? 'مفيش اتصال بالإنترنت' : safeMsg(error.message); return; }
     location.reload();
   };
   document.getElementById('lg-u').focus();
@@ -856,7 +870,7 @@ function requestForm() {
     try {
       const r = await fetch(`${CFG.url}/functions/v1/tg`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.anonKey }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { const el = j.field && document.getElementById('rq-' + j.field); if (el) { el.classList.add('invalid'); el.setAttribute('aria-invalid', 'true'); el.closest('label').insertAdjacentHTML('beforeend', `<div class="f-err" role="alert">${esc(j.error)}</div>`); el.focus(); el.addEventListener('input', () => clearFieldErrors(f), { once: true }); } else document.getElementById('rq-err').textContent = j.error || 'تعذر إرسال الطلب'; return; }
+      if (!r.ok) { const el = j.field && document.getElementById('rq-' + j.field); if (el) { el.classList.add('invalid'); el.setAttribute('aria-invalid', 'true'); el.closest('label').insertAdjacentHTML('beforeend', `<div class="f-err" role="alert">${esc(safeMsg(j.error))}</div>`); el.focus(); el.addEventListener('input', () => clearFieldErrors(f), { once: true }); } else document.getElementById('rq-err').textContent = safeMsg(j.error, 'تعذر إرسال الطلب'); return; }
       f.innerHTML = `<div class="note ok" style="text-align:center"><b>اتعمل حسابك ✓</b><br>مستني موافقة المالك. أول ما يوافق تقدر تدخل باسم الدخول والباسورد اللي كتبتهم.</div><button type="button" class="btn p lg" style="justify-content:center" data-act="login-form">تسجيل الدخول</button>`;
     } catch (err) { document.getElementById('rq-err').textContent = 'مفيش اتصال بالإنترنت'; }
     finally { if (document.body.contains(btn)) btn.disabled = false; }
@@ -887,13 +901,34 @@ async function bootLive() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   window.addEventListener('online', refresh);
   window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
-  let pingT = 0; // several saves in a row download the books once, and a screen in the background waits until it is opened again
+  // several saves in a row download the books once (1.5 s after the last one), but never later than 5 s after the first one, so
+  // steady saves still refresh other screens; a screen in the background waits until it is opened again
+  let pingT = 0, pingFirst = 0, pingV = 0;
   SB.channel('erp-ping').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'erp_ping' }, payload => {
     if (!payload.new || payload.new.version <= VERSION || document.visibilityState !== 'visible') return;
-    clearTimeout(pingT);
-    pingT = setTimeout(async () => { if (payload.new.version > VERSION) { try { await loadState(); await countRequests().catch(() => {}); if (!document.querySelector('.ov') && !document.activeElement.matches('input,select,textarea')) render(); } catch (_) { /* the next save or wake tries again */ } } }, 1500);
+    clearTimeout(pingT); pingV = Math.max(pingV, payload.new.version);
+    const now = Date.now(); if (!pingFirst) pingFirst = now;
+    pingT = setTimeout(async () => { pingFirst = 0; if (pingV > VERSION) { try { await loadState(); await countRequests().catch(() => {}); if (!document.querySelector('.ov') && !document.activeElement.matches('input,select,textarea')) render(); } catch (_) { /* the next save or wake tries again */ } } }, Math.max(0, Math.min(1500, pingFirst + 5000 - now)));
   }).subscribe();
 }
+
+/* new-version notice: there is no service worker, so a tab left open keeps the old files after a release. While the tab is visible it reads index.html
+   (every 10 minutes, and when the tab is opened again) and, if its ?v= is higher than this page's, shows one small bar. It never reloads by itself. */
+const verOf = html => Math.max(0, ...Array.from(String(html).matchAll(/\.js\?v=(\d+)/g), m => +m[1]));
+const MY_V = verOf(Array.from(document.scripts, s => s.getAttribute('src') || '').join(' '));
+let verAt = 0, verOff = 0;
+function updateBar(v) {
+  if (v <= MY_V || v <= verOff || document.getElementById('upd') || document.querySelector('.ov')) return;
+  document.getElementById('toasts').insertAdjacentHTML('beforeend', `<div class="toast upd" id="upd" role="status" data-v="${v}"><span>فيه تحديث جديد</span><button type="button" class="btn sm p" data-act="upd-now">تحديث</button><button type="button" class="icon-btn" data-act="upd-later" aria-label="إغلاق">${ic('x')}</button></div>`);
+}
+async function checkVersion() {
+  if (!LIVE || !MY_V || document.visibilityState !== 'visible' || Date.now() - verAt < 60000) return;
+  verAt = Date.now();
+  try { const r = await fetch('index.html', { cache: 'no-store' }); if (r.ok) updateBar(verOf(await r.text())); } catch (_) { /* offline: the next check tries again */ }
+}
+ACTS['upd-now'] = () => { if (!document.querySelector('.ov')) location.reload(); }; // an open form is never thrown away
+ACTS['upd-later'] = (_, el) => { const b = el.closest('.upd'); verOff = +b.dataset.v; b.remove(); };
+if (LIVE) { setInterval(checkVersion, 600000); document.addEventListener('visibilitychange', checkVersion); window.addEventListener('focus', checkVersion); }
 
 /* a price that looks like a typo (e.g. 20,000 instead of 200) needs a second «حفظ»: > 5,000 ج, or more than 3× / less than ⅓ of the cost (or, with no cost, of the other price) */
 let PRICE_OK = '';
@@ -934,7 +969,7 @@ function enterPage() {
 // (cursor glare and 3D tilt removed on request: surfaces stay still)
 function hideSplash() { const el = document.getElementById('splash'); if (el && !el.classList.contains('done')) { el.classList.add('done'); setTimeout(() => el.remove(), 400); } }
 new MutationObserver((m, o) => { if (document.getElementById('content')?.childElementCount || document.querySelector('#app > .login')) { hideSplash(); o.disconnect(); } }).observe(document.getElementById('app'), { childList: true, subtree: true });
-setTimeout(hideSplash, 12000); // never stay stuck on the splash
+setTimeout(hideSplash, 4000); // never stay stuck on the intro
 window.UI.boot = () => {
   if (LIVE) { bootLive(); return; }
   E.init(); E.watch(E.today()); E.save(); route = parse(); render(); flushTelegram();

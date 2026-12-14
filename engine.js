@@ -995,6 +995,8 @@ function invoice({ date, customerId, lines, discount = 0, method, vatIncluded = 
     // a customer with branches (e.g. Healthy): every delivery names its branch; all of them share one account
     const br = c.branches && c.branches.length ? c.branches.find(b => b.id === branchId) : null;
     need(!(c.branches && c.branches.length) || br || orderCredit, `اختار فرع ${c.name}`); // a WhatsApp order has no branch picker: it goes on the main account
+    // stock held for pending WhatsApp orders is not sold here, or approving those orders fails later (approving one is the sale itself)
+    const held = (p, qty, stock, free) => { if (!orderCredit && free < qty && stock >= qty) fail(`"${p.name}": المتاح للبيع ${fmtQty(free, p.unit)} بس، والباقي محجوز لطلبات واتساب مستنية`); };
     const no = nextNo('INV', 5);
     const doc = { id: uid('V'), no, date, customerId, kind: c.kind, method, lines: [], gross: 0, discount, net: 0, vat: 0, total: 0, cost: 0, by: S.currentUser, at: stamp(date) };
     if (br) { doc.branchId = br.id; doc.branchName = br.name; }
@@ -1005,6 +1007,7 @@ function invoice({ date, customerId, lines, discount = 0, method, vatIncluded = 
         need(isInt(ln.count) && ln.count > 0, p.unit === 'kg' ? `اكتب وزن "${p.name}"` : `اكتب عدد "${p.name}"`);
         const price = ln.pricePerKg != null ? ln.pricePerKg : priceFor(p, c);
         need(isInt(price) && price > 0, `سعر "${p.name}" غير صحيح (حطّ سعر بيع للصنف أو اكتبه في الفاتورة)`);
+        held(p, ln.count, available(p.id, sellStores(p)), freeToSell(p.id));
         const parts = consume(p.id, ln.count, sellStores(p));
         const cost = parts.reduce((s, x) => s + x.value, 0), amount = mulDiv(ln.count, price, unitBase(p.unit));
         doc.lines.push({ productId: p.id, raw: true, unit: p.unit, packSize: 1, count: ln.count, qty: ln.count, pricePerKg: price, amount, cost, parts });
@@ -1016,6 +1019,7 @@ function invoice({ date, customerId, lines, discount = 0, method, vatIncluded = 
       const price = ln.pricePerKg != null ? ln.pricePerKg : priceFor(p, c);
       need(isInt(price) && price > 0, `سعر "${p.name}" غير صحيح`);
       const qty = ln.count * ln.packSize;
+      held(p, qty, available(p.id, whs('fg'), ln.packSize), freeToSell(p.id, ln.packSize));
       const parts = consume(p.id, qty, whs('fg'), ln.packSize);
       const cost = parts.reduce((s, x) => s + x.value, 0);
       const amount = mulDiv(qty, price, 1000);
@@ -1231,10 +1235,12 @@ function normPhone(s) { let d = String(s || '').replace(/\D/g, ''); if (d.starts
 function customerByPhone(phone) { const n = normPhone(phone); return n.length >= 8 ? S.partners.find(p => p.type === 'customer' && normPhone(p.phone) === n) || null : null; }
 function orders() { return S.docs.orders || (S.docs.orders = []); }
 const HOLD_DAYS = 2, MAX_PENDING_ORDERS = 60; // a pending WhatsApp order holds stock for two days only, and the queue is capped, so fake orders cannot empty the catalog
-function reservedQty(productId, packSize) { const since = addDays(today(), -HOLD_DAYS); return orders().filter(o => o.status === 'pending' && o.date >= since).reduce((s, o) => s + o.lines.filter(l => l.productId === productId && l.packSize === packSize).reduce((a, l) => a + l.qty, 0), 0); }
+function reservedQty(productId, packSize, realOnly) { const since = addDays(today(), -HOLD_DAYS); return orders().filter(o => o.status === 'pending' && o.date >= since && !(realOnly && o.test)).reduce((s, o) => s + o.lines.filter(l => l.productId === productId && l.packSize === packSize).reduce((a, l) => a + l.qty, 0), 0); }
 const BOT_RAW = ['meat', 'carcass', 'byproduct'];
 const botRaw = it => BOT_RAW.includes(it.cat) && rawSellable(it) && it.active !== false;
 function orderableRaw(itemId) { return Math.max(0, available(itemId, sellStores(item(itemId))) - reservedQty(itemId, 1)); }
+// what a dashboard sale may take: the stock minus what pending WhatsApp orders hold (test orders can never be approved, so they hold nothing here)
+function freeToSell(itemId, packSize) { const p = item(itemId), raw = p.cat !== 'product'; return Math.max(0, (raw ? available(itemId, sellStores(p)) : available(itemId, whs('fg'), packSize)) - reservedQty(itemId, raw ? 1 : packSize, true)); }
 function orderable(productId, packSize) { return Math.max(0, available(productId, whs('fg'), packSize) - reservedQty(productId, packSize)); }
 const egpOf = p => p / 100;
 const deliveryFeeNow = () => (isInt(S.settings.deliveryFee) && S.settings.deliveryFee >= 0 ? S.settings.deliveryFee : 10000); // fixed delivery, piasters
@@ -2548,7 +2554,7 @@ root.ERP = {
   init, reset, save, exportJSON, get S() { return S; },
   ACCOUNTS, LEAF, MEAT_SECTIONS, redactFor, fullBooks, screensOf, SCREEN_ROLES, packStores, rawStores, itemCost, reopenBatch, cancelBatch, setCustomerPrices, rawSellable, avgCostPerUnit, sellStores, reopenButchery, lotUsage, butcheryEditInput, cancelButchery, updateUserAccess, butcheryEditOutput, butcheryDropInput, butcheryDropPack, CHANGE_OPS, decideChange, editPurchaseLine, invoiceReturn, invoicePrice, invoiceReturned, payLabel, updateAccess, finishMeat, finishSpice, finishPack, batchOutput, batchDropOutput, batchOutKg, returnRework, batchKg, batchCostNow, running, isOpenWeight, openButchery, butcheryInput, butcheryIssue, butcheryIssue, butcheryPack, butcheryOutput, butcheryDropOutput, newCutItem, closeButchery, butIn, butOut, butCost, butSale, BASE_ACCOUNTS, DEPOSIT_KINDS, depositSources, moneyKind, methodAcc, methodName, accLabel, staffName, personBalance, deposit, payLiability, advance, advanceBack, custody, settleCustody, saveAccount, deleteAccount, CAT_NAME, CAT_ACC, METHOD_NAME, WAREHOUSES, WH_USE, warehouses, whs, whUse, PACK_SIZES, ROLES, EXPENSE_ACCS,
   today, addDays, daysBetween, monthStart, monthEnd, mulDiv,
-  item, partner, userName, whName, me, available, cashBalance, invoicePaid, partnerBalance, partnerTotals, partnerStatement, branchBill, batchById, issuedOf, priceFor, monthlyDepreciation,
+  item, partner, userName, whName, me, available, freeToSell, cashBalance, invoicePaid, partnerBalance, partnerTotals, partnerStatement, branchBill, batchById, issuedOf, priceFor, monthlyDepreciation,
   opening, purchase, transfer, cutting, createBatch, issue, requestCorrection, decideCorrection, closeBatch, invoice, receipt, catalog, orderStatus, placeOrder, decideOrder, orderProof, orderNotified, orderFeedback, FB_RATING, orderPayLink, orderCardPaid, orderView, proofTarget, normPhone, ORDER_METHODS, supplierPayment, expense, cashTransfer, depreciate, writeOff, watch,
   saveItem, savePartner, resetBooks, updateSelf, saveWarehouse, setUser, updateSettings, markAlertsRead, upsertUser, openingBalances, setRecipe, liveState, setState, packsOf, WEBSITE, cairoNow,
   ledger, bal, trialBalance, incomeStatement, balanceSheet, manufacturingAccount, integrity, stockAlerts, fmtQty, money, accType, debitNature, leafUnder,

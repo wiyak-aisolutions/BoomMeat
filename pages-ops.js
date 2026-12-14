@@ -71,9 +71,9 @@ PAGES.home = () => {
   const cashDelta = {}; s.journal.forEach(j => j.lines.forEach(l => { if (CASH.includes(l.acc)) cashDelta[j.date] = (cashDelta[j.date] || 0) + l.dr - l.cr; }));
   const cashSeries = []; { let run = cashNow; for (let i = 0; i < 14; i++) { const d = E.addDays(t, -i); cashSeries.unshift(run); run -= cashDelta[d] || 0; } }
   page('الرئيسية', `
-    <div class="card hero"><button class="me-btn" data-act="me" aria-label="حسابي">${U.avatar(E.me(), 'hero-av')}</button><div style="min-width:0"><h2>${greet}، ${esc(E.me().name)}</h2><p>${esc(E.ROLES[E.me().role].name)}</p>
+    <div class="card hero"><button class="me-btn" data-act="me" aria-label="حسابي">${U.avatar(E.me(), 'hero-av')}</button><div style="min-width:0"><h2>${greet}، ${esc(E.me().name)}</h2>
       <div class="chips"><span class="chip"><b>${open.length}</b> تشغيلة جارية</span><span class="chip"><b>${buOpen.length}</b> تشغيلة جزارة شغالة</span><span class="chip ${alertsList.length ? 'warn' : ''}"><b>${alertsList.length}</b> تنبيه</span></div></div><span class="grow"></span>
-      ${U.isOwner() ? `<span data-go="reports" class="pill ${allOk ? 'ok' : 'bad'}" role="button" tabindex="0" style="cursor:pointer">${allOk ? '✓ الحسابات متوازنة والمخزون مطابق' : '✗ فيه فرق في الحسابات'}</span>` : ''}</div>
+      ${U.isOwner() && !allOk ? `<span data-go="reports" class="pill bad" role="button" tabindex="0" style="cursor:pointer">✗ فيه فرق في الحسابات</span>` : ''}</div>
     ${quick.length ? `<div class="qas">${quick.map((q, i) => `<button class="qa ${i % 2 ? 'y' : ''}" data-act="quick" data-arg="${q[0]}"><i>${ic(q[3])}</i><span><b>${q[1]}</b><small>${q[2]}</small></span></button>`).join('')}</div>` : ''}
     <div class="sec-title"><h2>${cost ? 'الأرقام' : 'الإنتاج'}</h2></div>
     <div class="kpis">${(U.isOwner() ? k1 : k1.filter(k => !k.includes('الربح الشهر'))).join('')}</div>${k2.length ? `<div class="kpis">${k2.join('')}</div>` : ''}

@@ -338,6 +338,7 @@ window.BOOM_EN = {
   'اتحدّثت الأرقام': 'Numbers refreshed',
   'مفيش اتصال. جرّب تاني': 'No connection. Try again',
   'جاري الحفظ…': 'Saving…',
+  'حصلت مشكلة، جرّب تاني': 'Something went wrong, try again', 'النت ضعيف، جرّب تاني': 'The connection is slow, try again', 'السيرفر مش بيرد': 'The server is not responding', 'فيه تحديث جديد': 'A new update is ready',
   'افتح الشاشة': 'Open screen',
   'استلام توريدة': 'Receive delivery',
   'استلام توريدة منه': 'Receive a delivery from them',
@@ -791,4 +792,6 @@ window.BOOM_EN = {
   'الفترة:': 'Period:', 'توريدة': 'deliveries', 'من غير فرع': 'No branch', 'فرع': 'Branch', 'إجمالي': 'Total',
   'بيتحاسب بأسعار الجملة العادية': 'Billed at the regular wholesale prices', 'بيتحاسب بأسعار القطاعي العادية': 'Billed at the regular retail prices',
   'زي الصره: بتتباع من التلاجة على طول، أو تدخل جزارة أو تشغيلة': 'For example rump: sold straight from the fridge, or used in butchery or a batch',
+  // Dec 2026: stock held for pending WhatsApp orders
+  'بس، والباقي محجوز لطلبات واتساب مستنية': 'only, the rest is held for pending WhatsApp orders', 'المتاح للبيع': 'Free to sell',
 };

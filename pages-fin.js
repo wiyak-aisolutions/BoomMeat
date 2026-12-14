@@ -229,7 +229,7 @@ PAGES.invoices = () => {
 
 /* ===== Sales screen (point of sale): products in stock → cart → confirm → invoice ===== */
 const NI = { cust: null, lines: [], method: null, discount: '', q: '', grp: '', branch: '' };
-const fgAvail = (id, z) => Math.floor(E.available(id, E.whs('fg'), z) / z);
+const fgAvail = (id, z) => Math.floor(E.freeToSell(id, z) / z); // stock held for pending WhatsApp orders is not offered
 PAGES.newinvoice = () => {
   const s = S();
   const custs = s.partners.filter(p => p.type === 'customer');
@@ -253,7 +253,7 @@ PAGES.newinvoice = () => {
   };
   const sorted = NI.grp === '__stock' || NI.grp === '__raw' ? [] : shown.slice().sort((a, b) => (E.available(b.id, E.whs('fg')) > 0) - (E.available(a.id, E.whs('fg')) > 0));
   // any stock item sells as it is too (raw cuts, صرة، عضم، توابل… by weight; packaging by piece): its own tab, or when searching
-  const stockAv = it => E.available(it.id, E.sellStores(it));
+  const stockAv = it => E.freeToSell(it.id);
   const isCut = i => ['meat', 'carcass', 'byproduct'].includes(i.cat) && i.priceRetail > 100; // raw cuts with a sale price, e.g. صره
   const rawShown = (NI.grp === '__stock' || NI.grp === '__raw' || !NI.grp || q) ? s.items.filter(i => E.rawSellable(i) && i.active !== false && stockAv(i) > 0 && (NI.grp === '__stock' || q || isCut(i)) && (!q || i.name.includes(q) || (i.code || '').toLowerCase().includes(q.toLowerCase()))) : [];
   const unitTxt = it => (it.unit === 'kg' ? 'للكيلو' : 'للقطعة');
