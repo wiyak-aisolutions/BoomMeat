@@ -29,7 +29,33 @@ function trText(t) {
   }
   const trimmed = t.trim();
   if (TR_MAP[trimmed]) return t.replace(trimmed, TR_MAP[trimmed]);
-  return t.replace(TR_RE, m => (m && TR_MAP[m] !== undefined ? TR_MAP[m] : m));
+  const words = x => x.replace(TR_RE, m => (m && TR_MAP[m] !== undefined ? TR_MAP[m] : m));
+  const nm = trNames(words);
+  if (!nm) return words(t);
+  // names first, as whole units: a name is never cut by a phrase next to it ("صرف" + "توابل برجر") and never comes out half English
+  let out = '', last = 0; nm.re.lastIndex = 0;
+  for (let m; (m = nm.re.exec(t));) { out += words(t.slice(last, m.index)) + nm.map[m[0]]; last = m.index + m[0].length; }
+  return out + words(t.slice(last));
+}
+// Names people typed (customers, suppliers, items, staff, fridges). One the dictionary fully knows is shown in English;
+// one it only half knows («العبوات الحديثة» → "Packs الحديثة") is left exactly as typed.
+let TR_NAMES = null, TR_ALL = null;
+function trNames(words) {
+  if (TR_NAMES) return TR_NAMES.re ? TR_NAMES : null;
+  let st = null; try { st = E.S; } catch (e) { /* books not loaded yet */ }
+  if (!st || !st.items) return null;
+  const map = {};
+  TR_ALL = TR_ALL || Object.keys(TR_MAP).filter(k => k.length > 3);
+  const add = n => { n = String(n || '').trim(); if (n.length < 3 || map[n] !== undefined || !/[\u0621-\u064A]/.test(n)) return; const o = TR_MAP[n] || words(n); if (o === n) return; const half = /[\u0621-\u064A]/.test(o);
+    if (!half && TR_ALL.some(k => k.length > n.length && k.includes(n))) return; // part of a longer interface phrase («المالك (أدمن)»): the dictionary handles it
+    map[n] = half ? n : o; };
+  for (const p of st.partners || []) { add(p.name); (p.branches || []).forEach(b => add(b.name)); }
+  for (const i of st.items || []) add(i.name);
+  for (const u of st.users || []) add(u.name);
+  for (const w of (st.settings && st.settings.warehouses) || st.warehouses || []) add(w.name);
+  const keys = Object.keys(map).sort((x, y) => y.length - x.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  TR_NAMES = { map, re: keys.length ? new RegExp(`(?<![\\u0621-\\u064A])(?:${keys.join('|')})(?![\\u0621-\\u064A])`, 'g') : null };
+  return TR_NAMES.re ? TR_NAMES : null;
 }
 function trNode(root) {
   if (LANG !== 'en' || !root) return;
@@ -234,6 +260,7 @@ function costSale(it, sale, { short } = {}) {
   return `<span class="cs">${parts.join(' · ')}${short ? '' : ` <small>${per}</small>`}</span>`;
 }
 function render() {
+  TR_NAMES = null; // names may have changed since the last screen
   route = parse();
   if (!allowed(route.page) || !PAGES[route.page]) { if (route.page !== homeFor()) { location.replace('#' + homeFor()); return; } }
   document.getElementById('app').classList.remove('nav-open');
