@@ -768,14 +768,18 @@ const LIVE_OPS = ['purchase', 'transfer', 'cutting', 'createBatch', 'issue', 're
   'updateAccess', 'updateUserAccess', 'decideChange', 'editPurchaseLine', 'invoiceReturn', 'invoicePrice', 'butcheryEditInput', 'cancelButchery', 'reopenButchery', 'setCustomerPrices', 'reopenBatch', 'cancelBatch'];
 let busyN = 0;
 function busy(on) { busyN += on ? 1 : -1; let b = document.getElementById('busy'); if (busyN > 0 && !b) document.body.insertAdjacentHTML('beforeend', '<div class="busy" id="busy"><span class="busy-pill"><i></i>جاري الحفظ…</span></div>'); if (busyN <= 0 && b) b.remove(); }
+// request id: stays the same until a save goes through, so pressing «حفظ» again after an error the server already saved is not recorded twice
+const newRid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
+let RID = newRid();
 async function api(op, args) {
   const { data: { session } } = await SB.auth.getSession();
   if (!session) { location.reload(); throw new Error('سجل دخول تاني'); }
   busy(true);
   try {
-    const r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify({ op, args }) });
+    const r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify({ op, args, rid: RID }) });
     let j = {}; try { j = await r.json(); } catch (e) { /* non-json */ }
     if (!r.ok) throw new Error(j.error || 'السيرفر مش بيرد، جرّب تاني');
+    RID = newRid();
     return j;
   } catch (e) { if (e instanceof TypeError) throw new Error('مفيش اتصال بالإنترنت'); throw e; }
   finally { busy(false); }
@@ -801,7 +805,11 @@ async function loadState() {
   if (!E.S.users.some(u => u.id === PROFILE.user_id)) E.S.users.push({ id: PROFILE.user_id, username: PROFILE.username, name: PROFILE.name, role: PROFILE.role, active: PROFILE.active });
 }
 function liveWrap() {
-  for (const op of LIVE_OPS) E[op] = async (...args) => { const r = await api(op, args); await loadState(); return r.result; };
+  for (const op of LIVE_OPS) E[op] = async (...args) => {
+    const r = await api(op, args);
+    try { await loadState(); } catch (_e) { toast('اتحفظ ✓ بس الشاشة متحدثتش، هتتحدث لوحدها أول ما النت يرجع', 'ok'); } // saved: never report it as a failure
+    return r.result;
+  };
   E.setUser = () => { throw new Error('غير متاح'); };
   E.reset = () => { throw new Error('غير متاح'); };
 }
