@@ -158,7 +158,7 @@ table.t tr.click:hover td{background:var(--red-soft)}
 table.t tr.tot td{font-weight:800;background:var(--glass2);border-top:2px solid var(--line)}
 table.t tr.sec td{font-weight:800;background:var(--glass2);color:var(--muted);font-size:12.5px}
 table.t tr.muted td{color:var(--muted);text-decoration:line-through}
-.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;direction:ltr;unicode-bidi:isolate}
+.mono{font-family:var(--font);font-size:13px;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 .more{display:flex;justify-content:center;padding:10px}
 
