@@ -1313,3 +1313,32 @@ html{-webkit-tap-highlight-color:transparent}
   :is(.bnav button,#mBottomNav button,.qa,.btn,.icon-btn,.m-icon-btn,.seg button,.card[data-go]):active{transform:none}
 }
 @keyframes wmFade{from{opacity:0}to{opacity:1}}
+
+/* ---------- phones: lists as cards, full-width filters (2026-12-15) ---------- */
+@media (max-width:640px){
+  /* a list of 4+ columns: each row is its own small card with the column name beside each value, no sideways swiping */
+  .tw:has(>table.t.st){overflow:visible;max-height:none;-webkit-mask-image:none;mask-image:none;border-radius:0}
+  table.t.st,table.t.st tbody{display:block;width:100%}
+  table.t.st thead{display:none}
+  table.t.st tr{display:block;padding:10px 14px;margin:0 0 10px;border:1px solid var(--line);border-radius:16px;background:var(--glass-strong)}
+  table.t.st tr:last-child{margin-bottom:0}
+  table.t.st td{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0;border:0;background:none!important;white-space:normal;min-width:0;max-width:none;text-align:end;line-height:1.55}
+  table.t.st td{flex-wrap:wrap;row-gap:4px}
+  table.t.st td>*{min-width:0;max-width:100%}
+  table.t.st td.mono{direction:inherit}
+  table.t.st td::before{content:attr(data-l);flex:none;color:var(--muted);font-size:12.5px;text-align:start}
+  table.t.st td[data-l=""]::before,table.t.st td[colspan]::before{display:none}
+  table.t.st td[data-l=""],table.t.st td[colspan]{justify-content:center;text-align:center}
+  table.t.st td:empty,table.t.st td.nil{display:none}
+  /* the first column names the row: a title line on top */
+  table.t.st td:first-child:not([colspan]){justify-content:flex-start;text-align:start;font-size:15px;font-weight:700;padding:2px 0 9px;margin-bottom:4px;border-bottom:1px solid var(--line2)}
+  table.t.st td:first-child:not([colspan])::before{display:none}
+  table.t.st tr.tot,table.t.st tr.sec{background:var(--glass2)}
+  /* filters above a list fill the width instead of hugging one side */
+  .content>.bar>:is(.seg,select.f,input.f){flex:1 1 100%;width:100%!important;max-width:none;min-width:0}
+  .content>.bar>.seg{display:flex}
+  .content>.bar>.seg button{flex:1 1 0}
+  .card>.hd .tools>:is(input.f.search,select.f){flex:1 1 100%;width:100%!important}
+  /* page title gets room from the rounded corner */
+  .top{padding:10px 14px}
+}

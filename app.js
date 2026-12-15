@@ -265,7 +265,7 @@ function render() {
   if (!allowed(route.page) || !PAGES[route.page]) { if (route.page !== homeFor()) { location.replace('#' + homeFor()); return; } }
   document.getElementById('app').classList.remove('nav-open');
   renderSide(); renderBnav();
-  try { PAGES[route.page](route.id); addExcelButton(); }
+  try { PAGES[route.page](route.id); addExcelButton(); try { stackTables(); } catch (e) { console.error(e); } }
   catch (e) { console.error(e); content().innerHTML = `<div class="note bad">حصل خطأ في عرض الصفحة: ${esc(e.message)}</div>`; }
   const key = route.page + '/' + (route.id || '');
   if (key !== lastKey) { window.scrollTo({ top: 0 }); enterPage(); }
@@ -691,10 +691,28 @@ function table(key, cols, rows, { onRow, empty = 'مفيش بيانات', foot }
   // short cells stay on one line; only long-text columns wrap
   const cls = c => [c.n ? 'n' : '', c.w || WRAP_COLS.has(c.t) ? 'w' : NAME_COLS.has(c.t) ? 'nm' : ''].join(' ').trim();
   const th = cols.map(c => `<th class="${cls(c)}">${c.t}</th>`).join('');
-  const tb = shown.map(r => `<tr class="${onRow ? 'click' : ''} ${r._cls || ''}" ${onRow ? `data-go="${esc(onRow(r))}"` : ''}>${cols.map(c => `<td class="${cls(c)}">${c.f(r)}</td>`).join('')}</tr>`).join('');
-  return `<div class="tw${shown.length > 14 ? ' long' : ''}"><table class="t"><thead><tr>${th}</tr></thead><tbody>${tb || `<tr><td colspan="${cols.length}"><div class="empty">${empty}</div></td></tr>`}${foot || ''}</tbody></table></div>${rows.length > lim ? `<div class="more"><button class="btn sm" data-act="more" data-arg="${key}">عرض المزيد (${rows.length - lim} سطر)</button></div>` : ''}`;
+  // on phones a list of 4+ columns shows each row as a small card; data-l carries the column name for that
+  const lbl = c => esc(String(c.t).replace(/<[^>]*>/g, '').trim());
+  const tb = shown.map(r => `<tr class="${onRow ? 'click' : ''} ${r._cls || ''}" ${onRow ? `data-go="${esc(onRow(r))}"` : ''}>${cols.map(c => { const v = c.f(r); const nil = !/</.test(String(v)) && /^\s*(—|-)?\s*$/.test(String(v ?? '')); return `<td class="${cls(c)}${nil ? ' nil' : ''}" data-l="${lbl(c)}">${v}</td>`; }).join('')}</tr>`).join('');
+  return `<div class="tw${shown.length > 14 ? ' long' : ''}"><table class="t${cols.length >= 4 ? ' st' : ''}"><thead><tr>${th}</tr></thead><tbody>${tb || `<tr><td colspan="${cols.length}"><div class="empty">${empty}</div></td></tr>`}${foot || ''}</tbody></table></div>${rows.length > lim ? `<div class="more"><button class="btn sm" data-act="more" data-arg="${key}">عرض المزيد (${rows.length - lim} سطر)</button></div>` : ''}`;
 }
 ACTS.more = k => { LIMIT[k] = (LIMIT[k] || 60) + 100; render(); };
+// hand-built lists (not made by table()) get the same phone cards: column names copied from the header.
+// Skipped: forms with inputs, lists of under 4 columns, and lists inside another list.
+function stackTables() {
+  content().querySelectorAll('table.t:not(.st)').forEach(t => {
+    if (t.parentElement.closest('table') || t.querySelector('input,select,textarea')) return;
+    const th = [...t.querySelectorAll(':scope > thead > tr:last-child > th')];
+    if (th.length < 4) return;
+    const names = th.map(h => (h.textContent || '').trim());
+    t.querySelectorAll(':scope > tbody > tr').forEach(tr => {
+      const tds = [...tr.children];
+      if (tds.length !== names.length) return;
+      tds.forEach((td, i) => { td.dataset.l = names[i]; if (!td.children.length && /^\s*(—|-)?\s*$/.test(td.textContent)) td.classList.add('nil'); });
+    });
+    t.classList.add('st');
+  });
+}
 
 /* ---------- shared bits ---------- */
 const statusPill = st => ({ open: '<span class="pill warn">جارية</span>', closed: '<span class="pill ok">مقفولة</span>', pending: '<span class="pill warn">مستني موافقة</span>', spice: '<span class="pill info">في التوابل</span>', packing: '<span class="pill info">في التقفيل</span>', cancelled: '<span class="pill bad">اتلغت</span>', approved: '<span class="pill ok">اتوافق عليه</span>', rejected: '<span class="pill bad">مرفوض</span>' })[st] || st;
