@@ -1342,3 +1342,34 @@ html{-webkit-tap-highlight-color:transparent}
   /* page title gets room from the rounded corner */
   .top{padding:10px 14px}
 }
+
+/* ---------- numbers never cut, clearer phone lists (2026-12-22) ---------- */
+/* the unit may drop to its own line, but the figure is always whole */
+.kpi b{white-space:normal;overflow:visible;text-overflow:clip}
+/* the small print icon on a barcode label is an icon, not the barcode */
+.label .lbl-btn svg{width:18px;height:18px}
+/* products table on a laptop: slightly tighter columns so the price column is not cut */
+@media (min-width:1101px){table.t:has(small.ws) :is(th,td){padding-inline:8px}}
+.inv-t div{gap:12px}.inv-t div>:last-child{white-space:nowrap}
+/* a strip with more tabs fades on the side that has more */
+.seg,.tabs{--f-s:0px;--f-e:0px}
+.seg.more-s,.tabs.more-s{--f-s:30px}.seg.more-e,.tabs.more-e{--f-e:30px}
+:is(.seg,.tabs):is(.more-s,.more-e){-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--f-s),#000 calc(100% - var(--f-e)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--f-s),#000 calc(100% - var(--f-e)),transparent)}
+[dir="rtl"] :is(.seg,.tabs):is(.more-s,.more-e){-webkit-mask-image:linear-gradient(to left,transparent,#000 var(--f-s),#000 calc(100% - var(--f-e)),transparent);mask-image:linear-gradient(to left,transparent,#000 var(--f-s),#000 calc(100% - var(--f-e)),transparent)}
+@media (max-width:860px){
+  /* financial statements: the label wraps, the amount stays whole */
+  .card .bd table.t.fs{display:table!important;width:100%}
+  table.t.fs td:not(.n){white-space:normal}
+  .rv-chips .chip{min-height:40px;align-items:center}
+}
+@media (max-width:640px){
+  /* stacked rows: values sit together at the end; a sentence with codes in it reads as one paragraph under its label */
+  table.t.st td:not(:first-child):not([data-l=""]):not([colspan]){justify-content:flex-end}
+  table.t.st td:not(:first-child):not([data-l=""])::before{margin-inline-end:auto}
+  table.t.st td.w:not(:first-child):has(>*){display:block;text-align:start}
+  table.t.st td.w:not(:first-child):has(>*)::before{display:block;margin-bottom:2px}
+  table.t.st td.w .mono{white-space:nowrap}
+  .bu-doc td.no-print{white-space:normal!important}.bu-doc td.no-print .btn{margin:2px 0}
+}
+@media screen and (max-width:400px){.inv{padding:18px 10px}.inv table{font-size:11px}.inv td,.inv th{padding:6px 3px}.bu-doc td,.bu-doc th{padding:6px 1px}.bu-doc td.no-print .btn{padding-inline:7px}}
+@media (max-width:360px){.kpi{padding:12px}.kpi b{font-size:18px}}

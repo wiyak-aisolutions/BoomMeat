@@ -64,9 +64,9 @@ function trNode(root) {
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
   nodes.forEach(n => { const v = trText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
-  [root, ...root.querySelectorAll('[placeholder],[title],[aria-label],input[disabled]')].forEach(el => {
+  [root, ...root.querySelectorAll('[placeholder],[title],[aria-label],[data-l],input[disabled]')].forEach(el => {
     if (!el.getAttribute) return;
-    for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute(a); if (v && /[\u0600-\u06FF]/.test(v)) el.setAttribute(a, trText(v)); }
+    for (const a of ['placeholder', 'title', 'aria-label', 'data-l']) { const v = el.getAttribute(a); if (v && /[\u0600-\u06FF]/.test(v)) el.setAttribute(a, trText(v)); }
     if (el.matches && el.matches('input[disabled]') && /[\u0600-\u06FF]/.test(el.value)) el.value = trText(el.value);
   });
 }
@@ -708,7 +708,7 @@ function stackTables() {
     t.querySelectorAll(':scope > tbody > tr').forEach(tr => {
       const tds = [...tr.children];
       if (tds.length !== names.length) return;
-      tds.forEach((td, i) => { td.dataset.l = names[i]; if (!td.children.length && /^\s*(—|-)?\s*$/.test(td.textContent)) td.classList.add('nil'); });
+      tds.forEach((td, i) => { td.dataset.l = names[i]; if (WRAP_COLS.has(names[i])) td.classList.add('w'); if (!td.children.length && /^\s*(—|-)?\s*$/.test(td.textContent)) td.classList.add('nil'); });
     });
     t.classList.add('st');
   });
@@ -1148,6 +1148,14 @@ ACTS.keys = function () {
 var FEEL_NUMS = {}, FEEL_ANIM = {}; // last value per card, and counts still running (a second redraw right after a save must not cut them off)
 function feelAfterRender(same) {
   document.querySelectorAll('#content .tw.long').forEach(function (tw) { if (tw._feel) return; tw._feel = 1; tw.addEventListener('scroll', function () { tw.classList.toggle('scrolled', tw.scrollTop > 2); }, { passive: true }); });
+  // tab strips that slide on phones: the chosen tab is always in view, and the edge fades while there is more to slide to
+  document.querySelectorAll('#content .seg, #content .tabs').forEach(function (sg) {
+    if (sg.scrollWidth <= sg.clientWidth + 2) return;
+    var on = sg.querySelector('.on'), a = sg.getBoundingClientRect(), b = on && on.getBoundingClientRect();
+    if (b && (b.left < a.left || b.right > a.right)) sg.scrollLeft += (b.left + b.right - a.left - a.right) / 2;
+    var mark = function () { var x = Math.abs(sg.scrollLeft); sg.classList.toggle('more-e', x < sg.scrollWidth - sg.clientWidth - 4); sg.classList.toggle('more-s', x > 4); };
+    mark(); sg.addEventListener('scroll', mark, { passive: true });
+  });
   var now = {};
   document.querySelectorAll('#content .kpi b').forEach(function (b, i) {
     var small = b.parentElement && b.parentElement.querySelector('small'), key = route.page + '|' + i + '|' + (small ? small.textContent : '');
@@ -1220,7 +1228,7 @@ function backupSheets(E) {
 
   // 5. invoices
   sheets.push({ name: 'الفواتير', rows: withTotal(['الرقم', 'التاريخ', 'العميل', 'الدفع', 'الكمية (كجم)', 'الإجمالي', 'اتحصل', 'الباقي'],
-    S.docs.invoices.map(v => { const paid = E.invoicePaid(v); return [v.no, v.date, name(v.customerId), E.methodName(v.method), kg(v.lines.reduce((s, l) => s + l.qty, 0)), egp(v.total), egp(paid), egp(v.total - paid)]; }), [4, 5, 6, 7]) });
+    S.docs.invoices.map(v => { const paid = E.invoicePaid(v); return [v.no, v.date, name(v.customerId), E.methodName(v.method), kg(v.lines.reduce((s, l) => s + l.qty, 0)), egp(v.total), egp(paid), egp(E.invoiceDue(v))]; }), [4, 5, 6, 7]) });
 
   // 6. purchases, expenses
   sheets.push({ name: 'المشتريات', rows: withTotal(['الرقم', 'التاريخ', 'المورد', 'فاتورة المورد', 'الأصناف', 'الإجمالي'], S.docs.purchases.map(p => [p.no, p.date, name(p.supplierId), p.ref || '', p.lines.map(l => it(l.itemId).name).join('، '), egp(p.total)]), [5]) });

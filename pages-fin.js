@@ -18,16 +18,16 @@ PAGES.orders = () => {
   const s = S(), all = (s.docs.orders || []).slice().reverse();
   const tb = tabs('ord', [['all', 'الكل'], ['pending', 'مستنية'], ['approved', 'متوافق عليها'], ['rejected', 'مرفوضة']], 'pending');
   const rows = all.filter(o => (tb.cur === 'all' || o.status === tb.cur) && match('oq', o.no, o.name, o.phone, o.address));
-  const pend = all.filter(o => o.status === 'pending'), unpaid = all.filter(o => o.status === 'approved' && !o.receiptNo);
+  const pend = all.filter(o => o.status === 'pending'), unpaid = all.filter(o => o.status === 'approved' && !o.receiptNo && E.orderDue(o) > 0);
   const card = o => `<a class="oc ${o.status}" href="#order/${esc(o.id)}">
       <div class="oc-a"><b class="mono">${esc(o.no)}</b>${o.test ? '<span class="pill mut">تجربة</span>' : ''}<small>${tf(o.at)}</small></div>
       <div class="oc-b"><b>${esc(o.name)}</b>${o.kind === 'wholesale' ? ' <span class="pill red">جملة</span>' : ''}<small class="mono">${esc(o.phone)}</small></div>
       <div class="oc-c">${o.lines.map(l => `<span>${l.raw ? `${esc(l.name)} <em>${olw(l)}</em>` : `${l.count} × ${esc(l.name)} <em>${opack(l.packSize)}</em>`}</span>`).join('')}</div>
       <div class="oc-d"><b>${fm(ogrand(o))} ج</b><small>${E.ORDER_METHODS[o.method] || ''}${o.proof ? (o.proof.status === 'ok' ? ' · ✅ التحويل وصل' : o.proof.status === 'rejected' ? ' · ❌ التحويل موصلش' : ' · 📎 صورة تحويل مستنية') : ''}${o.card && o.card.status === 'paid' ? ' · 💳 الفيزا اتدفعت' : ''}</small></div>
-      <div class="oc-e"><span class="pill ${OSTAT[o.status][0]}">${OSTAT[o.status][1]}</span>${o.status === 'approved' ? (o.receiptNo ? '<span class="pill ok">اتحصّل</span>' : o.paidAmount ? '<span class="pill warn">باقي التوصيل</span>' : '<span class="pill warn">لسه متحصلش</span>') : ''}${o.status === 'approved' && !o.sentAt ? '<span class="pill info">مستني الإرسال</span>' : ''}${ostage(o)}${fbPill(o)}</div>
+      <div class="oc-e"><span class="pill ${OSTAT[o.status][0]}">${OSTAT[o.status][1]}</span>${o.status === 'approved' ? (o.receiptNo ? '<span class="pill ok">اتحصّل</span>' : !E.orderDue(o) ? '<span class="pill mut">مفيش باقي</span>' : o.paidAmount ? '<span class="pill warn">باقي التوصيل</span>' : '<span class="pill warn">لسه متحصلش</span>') : ''}${o.status === 'approved' && !o.sentAt ? '<span class="pill info">مستني الإرسال</span>' : ''}${ostage(o)}${fbPill(o)}</div>
       <span class="oc-go" aria-hidden="true">${ic('menu')}</span></a>`;
   page('طلبات واتساب', `<div class="kpis"><div class="kpi main"><small>مستنية موافقة</small><b>${pend.length}</b><span class="t">${fm0(sumBy(pend, ogrand))} ج شامل التوصيل</span></div>
-      <div class="kpi"><small>متوافق عليها ولسه متحصلتش</small><b>${unpaid.length}</b><span class="t">${fm0(sumBy(unpaid, o => ogrand(o) - (o.paidAmount || 0)))} ج</span></div></div>
+      <div class="kpi"><small>متوافق عليها ولسه متحصلتش</small><b>${unpaid.length}</b><span class="t">${fm0(sumBy(unpaid, E.orderDue))} ج</span></div></div>
     <div class="bar">${tb.html}${searchBox('oq', 'ابحث برقم الطلب أو الاسم أو التليفون')}</div>
     <div class="ocs">${rows.map(card).join('') || '<div class="card"><div class="bd"><div class="empty">مفيش طلبات هنا</div></div></div>'}</div>
     <p class="crumb" style="margin-top:12px">دوس على أي طلب تشوف تفاصيله وصورة التحويل ومين وافق عليه.${all.some(o => o.test) ? ' الطلبات اللي عليها «تجربة» جاية من رقم تجربة البوت: مبتتحولش لفاتورة، فمفيهاش موافقة.' : ''}</p>`);
@@ -78,9 +78,11 @@ const egp2 = p => (p / 100).toLocaleString('en-US', { minimumFractionDigits: 2, 
 function receiptHTML(o, d) {
   const co = S().settings.company || {}, rate = S().settings.vatRate || 0;
   const fee = o.fee != null ? o.fee : d ? Math.round((parseFloat(d.fee) || 0) * 100) : (dlv(o).fee || 0);
-  const total = o.total + fee, net = Math.round(total * 100 / (100 + rate)), vat = total - net;
+  const total = o.total + fee;
   const transferOk = o.proof && o.proof.status === 'ok';
-  const paid = o.receiptNo ? total : o.paidAmount ? o.paidAmount : transferOk ? ogrand(o) : 0, due = total - paid;
+  const inv = o.invoiceId && S().docs.invoices.find(v => v.id === o.invoiceId), back = inv ? E.invoiceReturned(inv) : 0;
+  const net = Math.round((total - back) * 100 / (100 + rate)), vat = total - back - net;
+  const paid = o.receiptNo ? (back && o.paidAmount) || total : o.paidAmount ? o.paidAmount : transferOk ? ogrand(o) : 0, due = o.receiptNo ? 0 : inv && !d ? E.orderDue(o) : total - back - paid;
   const eta = d ? (d.eta || '') : (dlv(o).eta && dlv(o).eta.text) || '', note = d ? d.note : dlv(o).note;
   const when = new Date((o.at || '').replace(' ', 'T'));
   const dt = isNaN(when) ? '' : when.toLocaleString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -94,11 +96,12 @@ function receiptHTML(o, d) {
       <hr>
       ${o.lines.map(l => `<div class="it"><span>${esc(l.name)}<small>${l.raw ? olw(l) : `${l.count} × ${opack(l.packSize)}`} · ${fm0(l.pricePerKg)} ج ${l.unit === 'pc' ? 'للقطعة' : 'للكيلو'}</small></span><b>${egp2(l.amount)}</b></div>`).join('')}
       ${fee ? `<div class="it"><span>التوصيل</span><b>${egp2(fee)}</b></div>` : ''}
+      ${back ? `<div class="it"><span>مرتجع</span><b>−${egp2(back)}</b></div>` : ''}
       <hr>
       <div class="r"><span>الصافي</span><b>${egp2(net)}</b></div>
       ${vat ? `<div class="r"><span>ضريبة القيمة المضافة ${rate}٪</span><b>${egp2(vat)}</b></div>` : ''}
       <div class="r"><span>الدفع</span><b>${esc(E.ORDER_METHODS[o.method] || '')}</b></div>
-      <div class="grand"><span>الإجمالي</span><b>${egp2(total)} ج</b></div>
+      <div class="grand"><span>الإجمالي</span><b>${egp2(total - back)} ج</b></div>
       ${paid && due ? `<div class="r due"><span>مدفوع ${egp2(paid)} ج</span><b>باقي ${egp2(due)} ج عند الاستلام</b></div>` : ''}
       ${eta ? `<div class="eta">🚚 ميعاد التوصيل: <b>${esc(eta)}</b></div>` : ''}
       ${note ? `<div class="eta note">${esc(note)}</div>` : ''}
@@ -130,7 +133,7 @@ PAGES.order = id => {
   const proofWaiting = o.proof && o.proof.status === 'pending' && !o.receiptNo;
   const canShip = o.status === 'approved' && !o.test && !o.deliveredAt && ((o.method !== 'instapay' && o.method !== 'card') || !!o.receiptNo); // InstaPay / Paymob card ship once the money is in
   const acts = !canAct ? '' : (proofWaiting ? `<button class="btn p" data-act="ord-proof-ok" data-arg="${o.id}">${ic('check')} التحويل وصل</button><button class="btn" data-act="ord-nopay" data-arg="${o.id}">التحويل موصلش</button>` : '')
-    + (o.status === 'approved' && !o.receiptNo && o.method === 'instapay' && !proofWaiting ? `<button class="btn" data-act="ord-paid" data-arg="${o.id}">${ic('cash')} الفلوس اتحصّلت</button>` : '')
+    + (o.status === 'approved' && !o.receiptNo && o.method === 'instapay' && !proofWaiting && E.orderDue(o) > 0 ? `<button class="btn" data-act="ord-paid" data-arg="${o.id}">${ic('cash')} الفلوس اتحصّلت</button>` : '')
     + (canShip && !o.outAt ? `<button class="btn ${proofWaiting ? '' : 'p'}" data-act="ord-out" data-arg="${o.id}">🚚 الأوردر خرج</button>` : '')
     + (canShip ? `<button class="btn ${o.outAt ? 'p' : ''}" data-act="ord-delivered" data-arg="${o.id}">${ic('check')} الأوردر وصل</button>` : '')
     + (o.status === 'pending' ? `<button class="btn" data-act="ord-no" data-arg="${o.id}">ارفض الطلب</button>` : '')
@@ -190,16 +193,16 @@ ACTS['ord-proof-ok'] = id => modal('التحويل وصل؟', `<p>اتأكدت �
 
 const ordOf = id => (S().docs.orders || []).find(o => o.id === id);
 ACTS['ord-ok'] = id => { const o = ordOf(id); modal(`موافقة على ${esc(o.no)}`, `<p>هتتعمل فاتورة <b>آجل</b> بـ <b>${fm(o.total)}</b> على <b>${esc(o.name)}</b>، وهيتخصم من الفريزر:</p><p>${o.lines.map(l => l.raw ? `${esc(l.name)} ${olw(l)}` : `${l.count} × ${esc(l.name)} ${opack(l.packSize)}`).join('<br>')}</p><p>الدفع عند التسليم: ${E.ORDER_METHODS[o.method]}.</p>`, { saveText: 'وافق واعمل الفاتورة', save: async () => { await E.decideOrder({ id, action: 'approve' }); U.afterChange(); toast('اتوافق على الطلب واتعملت الفاتورة', 'ok'); } }); };
-ACTS['ord-no'] = id => { const o = ordOf(id); modal(`رفض ${esc(o.no)}`, `<p class="crumb">البوت هيبلغ العميل على الواتساب بلطف إن الطلب مش هيكمل.</p><label class="fld"><span>السبب (اختياري)</span><input class="f" id="ord-reason" maxlength="200" placeholder="مثلاً: العنوان برا منطقة التوصيل"></label>`, { saveText: 'ارفض الطلب', save: async () => { await E.decideOrder({ id, action: 'reject', reason: val('ord-reason') }); U.afterChange(); toast('اترفض الطلب', 'ok'); } }); };
+ACTS['ord-no'] = id => { const o = ordOf(id), paidIn = E.orderPaidIn(o); modal(`رفض ${esc(o.no)}`, `${paidIn ? `<div class="note bad">الطلب ده <b>مدفوع</b>: وصل <b>${fm(paidIn)} ج</b> ${o.card && o.card.status === 'paid' ? `فيزا (عملية Paymob <span class="mono">${esc(o.card.txId)}</span>). لو رفضته لازم ترجّع الفلوس للعميل من لوحة Paymob.` : 'إنستاباي. لو رفضته لازم ترجّع الفلوس للعميل بتحويل.'}</div>` : ''}<p class="crumb">البوت هيبلغ العميل على الواتساب بلطف إن الطلب مش هيكمل.</p><label class="fld"><span>السبب (اختياري)</span><input class="f" id="ord-reason" maxlength="200" placeholder="مثلاً: العنوان برا منطقة التوصيل"></label>`, { saveText: 'ارفض الطلب', save: async () => { await E.decideOrder({ id, action: 'reject', reason: val('ord-reason') }); U.afterChange(); toast('اترفض الطلب', 'ok'); } }); };
 ACTS['ord-paid'] = id => { const o = ordOf(id); const insta = o.method === 'instapay';
-  modal(insta ? `التحويل وصل · ${esc(o.no)}` : `تحصيل ${esc(o.no)}`, `<p>${insta ? 'اتأكدت إن التحويل وصل حسابك؟' : 'الفلوس اتحصّلت من العميل؟'} هيتسجل تحصيل <b>${fm(ogrand(o) - (o.paidAmount || 0))} ج</b> من <b>${esc(o.name)}</b> (${E.ORDER_METHODS[o.method]})${o.status === 'pending' ? '، والطلب هيتوافق عليه وتتعمل فاتورته' : ''}.</p><p class="crumb">العميل هيجيله على الواتساب «تم دفع الأوردر» وفاتورته.</p>`,
+  modal(insta ? `التحويل وصل · ${esc(o.no)}` : `تحصيل ${esc(o.no)}`, `<p>${insta ? 'اتأكدت إن التحويل وصل حسابك؟' : 'الفلوس اتحصّلت من العميل؟'} هيتسجل تحصيل <b>${fm(E.orderDue(o))} ج</b> من <b>${esc(o.name)}</b> (${E.ORDER_METHODS[o.method]})${o.status === 'pending' ? '، والطلب هيتوافق عليه وتتعمل فاتورته' : ''}.</p><p class="crumb">العميل هيجيله على الواتساب «تم دفع الأوردر» وفاتورته.</p>`,
   { saveText: insta ? 'أيوه، التحويل وصل' : 'سجّل التحصيل', save: async () => { await E.decideOrder({ id, action: 'paid' }); U.afterChange(); toast('اتسجل الدفع والعميل هيجيله التأكيد', 'ok'); } }); };
 ACTS['ord-nopay'] = id => { const o = ordOf(id); modal(`التحويل موصلش · ${esc(o.no)}`, `<p>البوت هيقول لـ <b>${esc(o.name)}</b> إن التحويل موصلش، ويطلب منه يبعت صورة التحويل تاني.</p><label class="fld"><span>السبب (اختياري)</span><input class="f" id="np-reason" maxlength="200" placeholder="مثلاً: المبلغ مش مطابق"></label>`,
   { saveText: 'ابعت للعميل', save: async () => { await E.decideOrder({ id, action: 'nopay', reason: val('np-reason') }); U.afterChange(); toast('اتبعت للعميل يبعت التحويل تاني', 'ok'); } }); };
-ACTS['ord-out'] = id => { const o = ordOf(id), due = ogrand(o) - (o.receiptNo ? ogrand(o) : o.paidAmount || 0);
+ACTS['ord-out'] = id => { const o = ordOf(id), due = E.orderDue(o);
   modal(`الأوردر خرج · ${esc(o.no)}`, `<p>الأوردر خرج مع المندوب؟ <b>${esc(o.name)}</b> هيجيله على الواتساب «طلبك في الطريق 🚚»${due > 0 ? `، ونفكّره يجهّز <b>${fm(due)} ج</b> عند الاستلام` : ''}.</p>`,
   { saveText: 'أيوه، خرج', save: async () => { await E.decideOrder({ id, action: 'out' }); U.afterChange(); toast('اتسجل إن الأوردر خرج والعميل هيجيله رسالة', 'ok'); } }); };
-ACTS['ord-delivered'] = id => { const o = ordOf(id), cashDue = !o.receiptNo ? ogrand(o) - (o.paidAmount || 0) : 0;
+ACTS['ord-delivered'] = id => { const o = ordOf(id), cashDue = E.orderDue(o);
   modal(`الأوردر وصل · ${esc(o.no)}`, `<p>الأوردر وصل لـ <b>${esc(o.name)}</b>؟ الطلب هيتقفل.</p>${cashDue > 0 ? `<p>هيتسجل تحصيل <b>${fm(cashDue)} ج</b> كاش، والعميل هيجيله «تم الدفع» وفاتورته على الواتساب.</p>` : ''}`,
   { saveText: cashDue > 0 ? 'أيوه، وصل واتحصّل' : 'أيوه، وصل', save: async () => { await E.decideOrder({ id, action: 'delivered' }); U.afterChange(); toast('الأوردر اتقفل', 'ok'); } }); };
 ACTS['ord-fb'] = id => { const o = ordOf(id), f = o.feedback || {};
@@ -341,7 +344,7 @@ const lnQty = l => (lnUnit(l) === 'pc' ? `${l.qty} قطعة` : `${kgf(l.qty)} ك
 PAGES.invoice = id => {
   const s = S(), v = s.docs.invoices.find(x => x.id === id); if (!v) { U.go('invoices'); return; }
   if (INV_PRINT === id) { INV_PRINT = null; setTimeout(() => window.print(), 450); }
-  const c = E.partner(v.customerId), co = s.settings.company, paid = E.invoicePaid(v), back = E.invoiceReturned(v), left = v.total - back - paid;
+  const c = E.partner(v.customerId), co = s.settings.company, paid = E.invoicePaid(v), back = E.invoiceReturned(v), left = E.invoiceDue(v);
   const rets = (s.docs.returns || []).filter(r => r.invoiceId === v.id), canEdit = ['owner', 'accountant', 'sales'].includes(U.role()), canRet = canEdit && v.lines.some(l => (l.returned || 0) < l.count);
   const viaOrder = (s.docs.orders || []).some(o => o.invoiceId === v.id), canCollect = ['owner', 'accountant', 'sales'].includes(U.role());
   page(`فاتورة ${esc(v.no)}`, `<div class="bar no-print"><button class="btn p" data-act="print">${ic('print')} طباعة</button>${left > 0 && !viaOrder && canCollect ? `<button class="btn" data-act="inv-collect" data-arg="${v.id}">${ic('cash')} تحصيل</button>` : ''}${canRet ? `<button class="btn" data-act="inv-return" data-arg="${v.id}">مرتجع</button>` : ''}${canEdit && !v.vat && !v.vatIncluded && v.lines.some(l => !l.returned) ? `<button class="btn" data-act="inv-price" data-arg="${v.id}">تعديل سعر</button>` : ''}${back ? `<span class="pill info">مرتجع ${fm(back)}</span>` : ''}<span class="pill ${left > 0 ? 'warn' : 'ok'}">اتحصل ${fm(paid)}${left > 0 ? ` · الباقي ${fm(left)}` : ' · خالصة'}</span><button class="btn" data-go="newinvoice">بيع جديدة</button>${U.isOwner() ? `<span class="pill mut">التكلفة ${fm(v.cost)} · الربح ${fm(v.net - v.cost)}</span>` : ''}<span class="pill mut">القيد ${esc(v.je)}${v.paidJe ? ' · ' + esc(v.paidJe) : ''}</span></div>
@@ -354,7 +357,7 @@ PAGES.invoice = id => {
         <tbody>${v.lines.map((l, k) => `<tr><td>${k + 1}</td><td>${esc(E.item(l.productId).name)}</td><td>${lnPack(l)}</td><td class="n">${l.raw ? '—' : l.count}</td><td class="n">${lnQty(l)}</td><td class="n">${fm(l.pricePerKg)}${lnUnit(l) === 'pc' ? ' <small>للقطعة</small>' : ''}</td><td class="n">${fm(l.amount)}${l.returned ? `<br><small style="color:#b45309">رجع ${lnCount(l, l.returned)}</small>` : ''}</td></tr>`).join('')}</tbody></table>
       <div class="inv-f"><div style="display:flex;gap:12px;align-items:flex-end"><div class="qr">QR<br>الفاتورة<br>الإلكترونية</div><div style="font-size:11.5px;color:#666">الرقم الإلكتروني (UUID)<br><span class="mono">${esc(v.eta.uuid.slice(0, 8))}…${esc(v.eta.uuid.slice(-6))}</span><br>حالة المنظومة: مقبولة (محاكاة)</div></div>
         <div class="inv-t"><div><span>الإجمالي</span><span>${fm(v.gross)}</span></div><div><span>خصم</span><span>${fm(v.discount)}</span></div>${v.vat ? `<div><span>الصافي</span><span>${fm(v.net)}</span></div><div><span>ضريبة القيمة المضافة</span><span>${fm(v.vat)}</span></div>` : ''}<div class="g"><span>الإجمالي المستحق</span><span>${fm(v.total)} ج</span></div></div></div>
-      <div style="display:flex;gap:40px;font-size:12.5px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;min-width:140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;min-width:140px">توقيع المسؤول</span></div>
+      <div style="display:flex;gap:40px;font-size:12.5px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المسؤول</span></div>
     </div>
     ${rets.length || (v.edits || []).length ? `<div class="card no-print"><div class="hd"><h3>المرتجعات والتعديلات</h3></div><div class="bd">${table('inv-rt-' + v.id, [{ t: 'الرقم', f: r => `<span class="mono">${esc(r.no)}</span>` }, { t: 'التاريخ', f: r => r.date ? df(r.date) : tf(r.at) }, { t: 'التفاصيل', f: r => r.lines ? r.lines.map(l => `${l.count} × ${esc(E.item(l.productId).name)} ${packName(l.packSize)}`).join('، ') + (r.restock ? '' : ' <span class="pill bad">هالك</span>') + (r.refund ? ' <span class="pill mut">اترد فلوس</span>' : '') : `سعر ${esc(E.item(v.lines[r.idx].productId).name)}: ${fm(r.from)} ← ${fm(r.to)}` }, { t: 'المبلغ', n: 1, f: r => r.total != null ? fm(r.total) : '' }, { t: 'بواسطة', f: r => esc(E.userName(r.by)) }, { t: 'السبب', f: r => esc(r.reason || '') }], [...rets, ...(v.edits || []).map(e => ({ ...e, no: 'تعديل' }))])}</div></div>` : ''}`, { crumb: '<a href="#invoices">الفواتير</a> / ' + esc(v.no) });
 };
@@ -383,7 +386,7 @@ ACTS['inv-price'] = id => {
 };
 
 ACTS['inv-collect'] = id => {
-  const v = S().docs.invoices.find(x => x.id === id), left = v.total - E.invoiceReturned(v) - E.invoicePaid(v);
+  const v = S().docs.invoices.find(x => x.id === id), left = E.invoiceDue(v);
   modal('تحصيل فاتورة ' + esc(v.no), `<div class="note info">${esc(E.partner(v.customerId).name)} · الباقي على الفاتورة <b>${fm(left)} ج</b>. اكتب المبلغ اللي اتحصل فعلاً.</div>
   <div class="fgrid"><label class="fld"><span>المبلغ اللي اتحصل (ج)</span><input class="f" id="ic-a" type="number" min="0" step="0.01" value="${left / 100}"></label><label class="fld"><span>الطريقة</span><select class="f" id="ic-m">${U.moneyOptions('in', '1101')}</select></label><label class="fld"><span>التاريخ</span><input class="f" id="ic-d" type="date" value="${E.today()}" max="${E.today()}"></label></div>
   <label class="fld"><span>ملاحظة</span><input class="f" id="ic-n"></label>`, { saveText: 'تسجيل التحصيل', save: async () => { await E.receipt({ date: val('ic-d'), customerId: v.customerId, amount: toP(val('ic-a')), method: val('ic-m'), memo: val('ic-n'), invoiceId: v.id }); toast('اتسجل التحصيل', 'ok'); } });
@@ -404,10 +407,10 @@ PAGES.bill = id => {
       <div class="inv-m"><div><small>العميل</small><b>${esc(b.customer.name)}</b>${b.customer.taxId ? `<br>رقم ضريبي: ${esc(b.customer.taxId)}` : ''}${b.customer.phone ? `<br><span dir="ltr">${esc(b.customer.phone)}</span>` : ''}</div>
         <div><small>رصيد الحساب كله النهارده</small><b>${fm(b.balance)} ج</b></div></div>
       ${b.branches.length ? b.branches.map(br => `<table class="bill-br"><thead><tr><th colspan="4">فرع ${esc(br.name)}</th></tr><tr><th>الفاتورة</th><th>التاريخ</th><th class="n">الكمية</th><th class="n">الإجمالي</th></tr></thead>
-        <tbody>${br.invoices.map(v => `<tr><td class="mono">${esc(v.no)}</td><td>${esc(v.date)}</td><td class="n">${kgf(v.kg)} كجم</td><td class="n">${fm(v.total)}</td></tr>`).join('')}
+        <tbody>${br.invoices.map(v => `<tr><td class="mono">${esc(v.no)}</td><td>${esc(v.date)}</td><td class="n">${kgf(v.kg)} كجم</td><td class="n">${fm(v.total)}${v.returned ? `<br><small style="color:#b45309">بعد مرتجع ${fm(v.returned)}</small>` : ''}</td></tr>`).join('')}
         <tr class="sub"><td colspan="2"><b>إجمالي ${esc(br.name)}</b></td><td class="n"><b>${kgf(br.kg)} كجم</b></td><td class="n"><b>${fm(br.total)}</b></td></tr></tbody></table>`).join('') : '<div class="empty">مفيش توريدات للفروع في الفترة دي.</div>'}
-      <div class="inv-f"><div></div><div class="inv-t"><div><span>عدد الفروع</span><span>${b.branches.length}</span></div><div><span>اتحصل</span><span>${fm(b.paid)}</span></div><div class="g"><span>إجمالي مسحوبات كل الفروع</span><span>${fm(b.total)} ج</span></div>${b.due > 0 ? `<div><span>الباقي على الفترة</span><span>${fm(b.due)}</span></div>` : ''}</div></div>
-      <div style="display:flex;gap:40px;font-size:12.5px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;min-width:140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;min-width:140px">توقيع المسؤول</span></div>
+      <div class="inv-f"><div></div><div class="inv-t"><div><span>عدد الفروع</span><span>${b.branches.length}</span></div>${b.returned ? `<div><span>مرتجعات (مخصومة)</span><span>${fm(b.returned)}</span></div>` : ''}<div><span>اتحصل</span><span>${fm(b.paid)}</span></div><div class="g"><span>إجمالي مسحوبات كل الفروع</span><span>${fm(b.total)} ج</span></div>${b.due > 0 ? `<div><span>الباقي على الفترة</span><span>${fm(b.due)}</span></div>` : ''}</div></div>
+      <div style="display:flex;gap:40px;font-size:12.5px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المسؤول</span></div>
     </div>`, { crumb: `<a href="#customers">العملاء</a> / <a href="#customer/${id}">${esc(b.customer.name)}</a> / فاتورة مجمعة` });
 };
 
@@ -634,7 +637,7 @@ ACTS['ex-new'] = () => modal('مصروف جديد', `<div class="fgrid"><label c
 
 /* ========== JOURNAL / COA ========== */
 const hidMain = j => U.isOwner() || !j.lines.some(l => U.ownerOnlyAcc(l.acc)); // staff see only the sub treasury's money
-const JT = { opening: 'افتتاحي', purchase: 'شراء', issue: 'صرف إنتاج', issue_reverse: 'عكس صرف', batch_close: 'قفل تشغيلة', sale: 'بيع', receipt: 'تحصيل', payment: 'سداد', expense: 'مصروف', cash: 'تحويل نقدية', depreciation: 'إهلاك', writeoff: 'إعدام', deposit: 'إضافة فلوس', liability: 'سداد قرض/كريدت', advance: 'سلفة', custody: 'عهدة' };
+const JT = { opening: 'افتتاحي', purchase: 'شراء', issue: 'صرف إنتاج', issue_reverse: 'عكس صرف', batch_close: 'قفل تشغيلة', sale: 'بيع', receipt: 'تحصيل', payment: 'سداد', expense: 'مصروف', cash: 'تحويل نقدية', depreciation: 'إهلاك', writeoff: 'إعدام', deposit: 'إضافة فلوس', liability: 'سداد قرض/كريدت', advance: 'سلفة', custody: 'عهدة', return: 'مرتجع', refund: 'رد فلوس مرتجع', rework: 'إعادة تصنيع', butchery: 'تشغيلة جزارة', butchery_close: 'قفل جزارة', butchery_reopen: 'فتح جزارة تاني', butchery_cancel: 'إلغاء جزارة', batch_reopen: 'فتح تشغيلة تاني', purchase_edit: 'تعديل شراء', invoice_edit: 'تعديل سعر فاتورة' };
 PAGES.journal = () => {
   const s = S(), p = period('jr', 'month'), ty = U.FILTER.jt || '';
   const rows = s.journal.filter(j => j.date >= p.from && j.date <= p.to && (!ty || j.type === ty) && match('jq', j.no, j.memo) && hidMain(j)).slice().reverse();
@@ -687,7 +690,7 @@ PAGES.reports = () => {
   let body = '';
   if (tb.cur === 'is') {
     const r = E.incomeStatement(p);
-    body = `<table class="t"><tbody>${row('الإيرادات', null, 'sec')}${row('مبيعات جملة (مطاعم ومحلات)', r.wholesale, '', 1)}${row('مبيعات قطاعي (أفراد)', r.retail, '', 1)}${r.delivery ? row('إيراد التوصيل', r.delivery, '', 1) : ''}${r.other.filter(x => x.amount).map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('صافي الإيرادات', r.revenue, 'tot')}
+    body = `<table class="t fs"><tbody>${row('الإيرادات', null, 'sec')}${row('مبيعات جملة (مطاعم ومحلات)', r.wholesale, '', 1)}${row('مبيعات قطاعي (أفراد)', r.retail, '', 1)}${r.delivery ? row('إيراد التوصيل', r.delivery, '', 1) : ''}${r.other.filter(x => x.amount).map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('صافي الإيرادات', r.revenue, 'tot')}
       ${row('(−) تكلفة البضاعة المباعة', r.cogs, '', 1)}${row(`مجمل الربح · هامش ${pct(r.gross, r.revenue)}`, r.gross, 'tot')}
       ${row('مصروفات المصنع', null, 'sec')}${r.factory.map(x => row(accName(x.code), x.amount, '', 1)).join('')}
       ${row('مصروفات البيع والتسويق', null, 'sec')}${r.selling.map(x => row(accName(x.code), x.amount, '', 1)).join('')}
@@ -697,18 +700,18 @@ PAGES.reports = () => {
       <div class="crumb" style="margin-top:8px">الأجور والكهربا مش داخلة في تكلفة التشغيلة (حسب الاتفاق)، فبتظهر هنا كمصروفات مصنع. والإهلاك بيتسجل آخر كل شهر.</div>`;
   } else if (tb.cur === 'bs') {
     const r = E.balanceSheet({ asOf: p.to });
-    body = `<div class="grid g2"><table class="t"><tbody>${row('الأصول الثابتة', null, 'sec')}${r.fixed.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('(−) مجمع الإهلاك', -r.dep, '', 1)}${row('صافي الأصول الثابتة', r.fixedNet, 'tot')}
+    body = `<div class="grid g2"><table class="t fs"><tbody>${row('الأصول الثابتة', null, 'sec')}${r.fixed.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('(−) مجمع الإهلاك', -r.dep, '', 1)}${row('صافي الأصول الثابتة', r.fixedNet, 'tot')}
       ${row('الأصول المتداولة', null, 'sec')}${r.current.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('إجمالي الأصول المتداولة', r.currentT, 'tot')}<tr class="tot"><td style="font-size:16px">إجمالي الأصول</td><td class="n" style="font-size:16px">${fm(r.assets)}</td></tr></tbody></table>
-      <table class="t"><tbody>${row('الخصوم المتداولة', null, 'sec')}${r.liab.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('القروض', null, 'sec')}${r.loans.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('إجمالي الخصوم', r.liabT, 'tot')}
+      <table class="t fs"><tbody>${row('الخصوم المتداولة', null, 'sec')}${r.liab.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('القروض', null, 'sec')}${r.loans.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('إجمالي الخصوم', r.liabT, 'tot')}
       ${row('حقوق الملكية', null, 'sec')}${r.equity.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('ربح (خسارة) الفترة الحالية', r.earnings, '', 1)}${row('إجمالي حقوق الملكية', r.equityT, 'tot')}
       <tr class="tot"><td style="font-size:16px">إجمالي الخصوم وحقوق الملكية</td><td class="n" style="font-size:16px">${fm(r.liabT + r.equityT)}</td></tr></tbody></table></div>
       <div class="note ${r.balanced ? 'ok' : 'bad'}" style="margin-top:12px">${r.balanced ? '✓ الميزانية متوازنة: الأصول = الخصوم + حقوق الملكية' : '✗ فرق ' + fm(r.diff)} · لحد ${df(p.to)}</div>`;
   } else if (tb.cur === 'ma') {
     const r = E.manufacturingAccount(p);
-    body = `<table class="t"><tbody>${row('الخامات (لحوم وتوابل)', null, 'sec')}${row('رصيد أول المدة', r.rawOpen, '', 1)}${row('(+) المشتريات', r.rawPurch, '', 1)}${row('(−) الهالك والتالف', r.rawLost, '', 1)}${row('(−) رصيد آخر المدة', r.rawClose, '', 1)}${row('الخامات المستخدمة في الإنتاج', r.rawUsed, 'tot')}
+    body = `<table class="t fs"><tbody>${row('الخامات (لحوم وتوابل)', null, 'sec')}${row('رصيد أول المدة', r.rawOpen, '', 1)}${row('(+) المشتريات', r.rawPurch, '', 1)}${row('(−) الهالك والتالف', r.rawLost, '', 1)}${row('(−) رصيد آخر المدة', r.rawClose, '', 1)}${row('الخامات المستخدمة في الإنتاج', r.rawUsed, 'tot')}
       ${row('مواد التعبئة', null, 'sec')}${row('رصيد أول المدة', r.packOpen, '', 1)}${row('(+) المشتريات', r.packPurch, '', 1)}${row('(−) الهالك والتالف', r.packLost, '', 1)}${row('(−) رصيد آخر المدة', r.packClose, '', 1)}${row('مواد التعبئة المستخدمة', r.packUsed, 'tot')}
       ${row('(+) إنتاج تحت التشغيل أول المدة', r.wipOpen, '', 1)}${row('(−) إنتاج تحت التشغيل آخر المدة', r.wipClose, '', 1)}${row('تكلفة الإنتاج التام', r.production, 'tot')}
-      ${row('المتاجرة', null, 'sec')}${row('(+) مخزون منتج تام أول المدة', r.fgOpen, '', 1)}${row('(−) هالك منتج تام', r.fgLost, '', 1)}${row('(−) مخزون منتج تام آخر المدة', r.fgClose, '', 1)}${row('تكلفة المبيعات', r.cogs, 'tot')}
+      ${row('المتاجرة', null, 'sec')}${row('(+) مخزون منتج تام أول المدة', r.fgOpen, '', 1)}${row('(−) هالك منتج تام', r.fgLost, '', 1)}${row('(−) مخزون منتج تام آخر المدة', r.fgClose, '', 1)}${r.costFix ? row('(+) فروق تعديل سعر شراء لبضاعة اتصرفت', r.costFix, '', 1) : ''}${row('تكلفة المبيعات', r.cogs, 'tot')}
       ${row('صافي المبيعات', r.revenue, '', 1)}<tr class="tot"><td style="font-size:16px">مجمل الربح</td><td class="n" style="font-size:16px">${fm(r.gross)}</td></tr></tbody></table>
       <div class="note ${r.check ? 'ok' : 'bad'}" style="margin-top:12px">${r.check ? '✓ تكلفة الإنتاج وتكلفة المبيعات المحسوبة هنا = المسجلة في القيود بالظبط' : '✗ فيه فرق بين الحساب والقيود'}</div>`;
   } else if (tb.cur === 'tb') {
@@ -834,7 +837,7 @@ PAGES.settings = () => {
       <div class="note">${U.LIVE ? 'التوكن بيتحفظ على السيرفر بس، ومحدش يقدر يشوفه من الشاشات.' : 'في نسخة التدريب التوكن بيتحفظ على الجهاز ده بس.'}</div></div></div>
     <div class="bar"><button class="btn p lg" data-act="st-save">حفظ الإعدادات</button></div>
     <div class="card"><div class="hd"><h3>بدء التشغيل الفعلي</h3></div><div class="bd" style="display:flex;flex-direction:column;gap:10px">
-      <div class="note bad">بعد ما تخلصوا تجربة: الزرار ده بيمسح <b>كل الحركات</b> (القيود، الفواتير، التشغيلات، المخزون، أرصدة البداية) ويرجّع الحسابات صفر. الأصناف والأسعار والوصفات والعملاء والموردين والمستخدمين بيفضلوا زي ما هم. والسيرفر بيحتفظ بنسخة من اللي قبل التصفير.</div>
+      <div class="note bad">بعد ما تخلصوا تجربة: الزرار ده بيمسح <b>كل الحركات</b> ويرجّع الحسابات صفر.<br><b>بيتمسح:</b> القيود، المشتريات، الفواتير والمرتجعات، طلبات واتساب، التشغيلات والجزارة، المخزون، الخزنة والمصروفات، أرصدة البداية، الأصول الثابتة وإهلاكها، العاملين وسلفهم وعهدهم، التنبيهات، سجل الحركات، والعملاء والموردين التجريبيين. وأرقام الفواتير بتبدأ من ١.<br><b>بيفضل:</b> الأصناف والأسعار والوصفات، العملاء والموردين الحقيقيين، المستخدمين وصلاحياتهم، التلاجات والمخازن، دليل الحسابات والبنوك اللي ضفتها، والإعدادات.<br>والسيرفر بيحتفظ بنسخة من اللي قبل التصفير.</div>
       <div><button class="btn dan" data-act="st-golive">تصفير الحسابات وبدء التشغيل</button></div></div></div>
     <div class="card"><div class="hd"><h3>البيانات</h3></div><div class="bd bar"><button class="btn p" data-act="st-xlsx-all">${ic('download')} نزّل كل حاجة Excel</button><button class="btn" data-act="st-export">تنزيل نسخة احتياطية (JSON)</button>${U.LIVE ? '<span class="crumb">السيرفر كمان بيحفظ نسخة كاملة كل يوم تلقائي.</span>' : '<button class="btn dan" data-act="st-reset">إعادة البيانات التجريبية من الأول</button>'}</div></div>`);
   if (U.LIVE) setTimeout(loadViewers);
@@ -873,7 +876,7 @@ ACTS['tgv-copy'] = async () => { const i = document.getElementById('tgv-link'); 
 ACTS['tgv-done'] = () => { U.closeModal(); loadViewers(); };
 ACTS['tgv-rm'] = chat => modal('شيل المتابع', '<div class="note bad">مش هيوصله تنبيهات تاني، والبوت هيبطل يرد عليه.</div>', { saveText: 'شيله', save: async () => { await U.api('tgViewerRemove', { chat }); toast('اتشال', 'ok'); setTimeout(loadViewers); } });
 ACTS['tg-check'] = async () => { await reloadLive(); U.closeModal(); U.render(); toast(S().settings.tgChat ? 'تليجرام اتوصل ✓' : 'لسه مااتوصلش، دوس Start في البوت', S().settings.tgChat ? 'ok' : 'bad'); };
-ACTS['st-golive'] = () => modal('تصفير الحسابات', `<div class="note bad">هيتمسح ${S().journal.length} قيد و${S().docs.invoices.length} فاتورة و${S().docs.batches.length} تشغيلة وكل أرصدة المخزون. اكتب كلمة <b>تصفير</b> عشان تأكد.</div><input class="f" id="gl-c" autocomplete="off">`,
+ACTS['st-golive'] = () => modal('تصفير الحسابات', `<div class="note bad"><b>${S().journal.length}</b> قيد، <b>${S().docs.invoices.length}</b> فاتورة، <b>${S().docs.batches.length}</b> تشغيلة وكل أرصدة المخزون هيتمسحوا. اكتب كلمة <b>تصفير</b> عشان تأكد.</div><input class="f" id="gl-c" autocomplete="off">`,
   { saveText: 'صفّر الحسابات', save: async () => { if (val('gl-c').trim() !== 'تصفير') throw new Error('اكتب كلمة تصفير بالظبط'); await E.resetBooks(); toast('الحسابات اتصفرت، ابدأ بأرصدة البداية', 'ok'); setTimeout(() => U.go('opening')); } });
 // every book in one Excel file: the same sheets as the daily backup sent to Telegram.
 // app.js carries a copy of supabase/functions/_shared/backup.mjs (window.BOOM_BACKUP), so no extra file is needed.
