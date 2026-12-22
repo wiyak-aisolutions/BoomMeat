@@ -11,7 +11,7 @@ let HOME_DAYS = 14;
 ACTS['home-days'] = n => { HOME_DAYS = +n; U.render(); };
 PAGES.home = () => {
   const s = S(), t = E.today(), ms = E.monthStart(t), cost = canCost();
-  const inv = s.docs.invoices;
+  const inv = E.salesFlow({}); // invoices, and returns as minus rows on the day they came back
   const invT = inv.filter(v => v.date === t), invM = inv.filter(v => v.date >= ms);
   const lmStart = E.monthStart(E.addDays(ms, -1)), lmSame = E.addDays(lmStart, +t.slice(8) - 1);
   const invLM = inv.filter(v => v.date >= lmStart && v.date <= lmSame);
@@ -29,7 +29,7 @@ PAGES.home = () => {
   const pend = s.docs.corrections.filter(c => c.status === 'pending');
   const allOk = cost ? E.integrity().every(c => c.ok) : true;
   const days = Array.from({ length: 14 }, (_, i) => E.addDays(t, -i));
-  const daily = days.map(d => ({ label: df(d).split(' ')[0], w: sumBy(inv.filter(v => v.date === d && v.kind === 'wholesale'), v => v.net), r: sumBy(inv.filter(v => v.date === d && v.kind === 'retail'), v => v.net) }));
+  const daily = days.map(d => ({ label: df(d).split(' ')[0], w: Math.max(0, sumBy(inv.filter(v => v.date === d && v.kind === 'wholesale'), v => v.net)), r: Math.max(0, sumBy(inv.filter(v => v.date === d && v.kind === 'retail'), v => v.net)) }));
   const h = +E.cairoNow().time.slice(0, 2);
   const greet = h < 12 ? 'صباح الخير' : 'مساء الخير';
   const quick = U.quickFor();
@@ -53,7 +53,7 @@ PAGES.home = () => {
     `<div class="kpi"><div class="ic">${ic('bell')}</div><small>أصناف قربت تخلص</small><b>${low.length}</b><span class="t ${exp.length ? 'w' : ''}">${exp.length} دفعة صلاحيتها قربت</span></div>`,
   ];
   const k2 = cost ? [
-    `<div class="kpi sm"><small>مبيعات النهارده</small><b>${money(sumBy(invT, v => v.net))}</b><span class="t">${invT.length} فاتورة</span></div>`,
+    `<div class="kpi sm"><small>مبيعات النهارده</small><b>${money(sumBy(invT, v => v.net))}</b><span class="t">${invT.filter(v => !v.back).length} فاتورة</span></div>`,
     `<div class="kpi sm"><small>مديونيات العملاء</small><b>${money(E.bal(L, '1201'))}</b><span class="t">آجل على المطاعم والمحلات</span></div>`,
     `<div class="kpi sm"><small>مستحق للموردين</small><b>${money(E.bal(L, '2101'))}</b><span class="t">الخزنة والبنك: ${fm0(U.moneyAccs('move').reduce((a, c) => a + E.bal(L, c), 0))} ج</span></div>`,
     `<div class="kpi sm"><small>إنتاج الشهر</small><b>${kgf(outKg)} <em>كجم</em></b><span class="t ${inKg && (inKg - outKg) / inKg > 0.03 ? 'dn' : 'up'}">هدر ${pct(inKg - outKg, inKg)} · ${bM.length} تشغيلة · ${open.length} جارية</span></div>`,
@@ -62,11 +62,11 @@ PAGES.home = () => {
   const reqN = U.pendingRequests ? U.pendingRequests() : 0;
   const alertsList = [...(reqN ? [{ level: 'info', text: `${reqN} طلب حساب جديد مستني موافقتك`, go: 'users' }] : []), ...pend.map(c => ({ level: 'info', text: `طلب تصحيح ${c.no} مستني موافقة المالك`, go: 'batch/' + c.batchId })), ...low.map(a => ({ level: a.level, text: a.text, go: 'stock' })), ...exp.map(a => ({ level: a.level, text: a.text, go: 'stock' }))];
   const byWh = E.warehouses().map(w => ({ label: w.name, v: sumBy(s.lots.filter(l => l.wh === w.id && l.qty > 0 && E.item(l.itemId).unit === 'kg'), l => l.qty) }));
-  const custMix = [['wholesale', 'مطاعم ومحلات (جملة)', '#D2452F'], ['retail', 'أفراد (قطاعي)', '#F2B33D']].map(([k, l, c]) => ({ label: l, v: sumBy(invM.filter(v => v.kind === k), v => v.net), c }));
-  const prodSales = {}; invM.forEach(v => v.lines.forEach(l => { prodSales[l.productId] = (prodSales[l.productId] || 0) + l.qty; }));
-  const topProd = Object.entries(prodSales).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, q]) => ({ label: E.item(id).name, v: q }));
+  const custMix = [['wholesale', 'مطاعم ومحلات (جملة)', '#D2452F'], ['retail', 'أفراد (قطاعي)', '#F2B33D']].map(([k, l, c]) => ({ label: l, v: Math.max(0, sumBy(invM.filter(v => v.kind === k), v => v.net)), c }));
+  const prodSales = {}; invM.forEach(v => v.lines.forEach(l => { if (E.item(l.productId).unit === 'kg') prodSales[l.productId] = (prodSales[l.productId] || 0) + l.qty; }));
+  const topProd = Object.entries(prodSales).filter(([, q]) => q > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, q]) => ({ label: E.item(id).name, v: q }));
   const lastB = s.docs.batches.filter(b => b.status === 'closed').slice(-12).reverse();
-  const sales = Array.from({ length: HOME_DAYS }, (_, i) => E.addDays(t, i - HOME_DAYS + 1)).map(d => ({ label: df(d).split(' ')[0], v: sumBy(inv.filter(v => v.date === d), v => v.net) }));
+  const sales = Array.from({ length: HOME_DAYS }, (_, i) => E.addDays(t, i - HOME_DAYS + 1)).map(d => ({ label: df(d).split(' ')[0], v: Math.max(0, sumBy(inv.filter(v => v.date === d), v => v.net)) }));
   const CASH = U.moneyAccs('move'), cashNow = CASH.reduce((a, c) => a + E.bal(L, c), 0);
   const cashDelta = {}; s.journal.forEach(j => j.lines.forEach(l => { if (CASH.includes(l.acc)) cashDelta[j.date] = (cashDelta[j.date] || 0) + l.dr - l.cr; }));
   const cashSeries = []; { let run = cashNow; for (let i = 0; i < 14; i++) { const d = E.addDays(t, -i); cashSeries.unshift(run); run -= cashDelta[d] || 0; } }
@@ -80,7 +80,7 @@ PAGES.home = () => {
     ${cost ? `<div class="sec-title"><h2>المبيعات مقابل الهدف</h2></div>
     <div class="grid g-main">
       <div class="card"><div class="hd"><h3>المبيعات اليومية</h3><span class="sub">صافي المبيعات · الخط المتقطع هدف اليوم</span><div class="tools"><div class="seg" role="tablist">${[7, 14, 30].map(n => `<button class="${HOME_DAYS === n ? 'on' : ''}" data-act="home-days" data-arg="${n}" role="tab" aria-selected="${HOME_DAYS === n}">${n} يوم</button>`).join('')}</div></div></div>
-        <div class="bd">${lolli(sales, { target: dayTarget, fmt: v => fm0(v) + ' ج' })}<div class="chips" style="margin-top:10px"><span class="chip"><b>${sales.filter(d => d.v >= dayTarget).length}</b> يوم وصل للهدف من ${HOME_DAYS}</span><span class="chip"><b>${fm0(sumBy(sales, d => d.v))} ج</b> إجمالي الفترة</span><span class="chip"><b>${fm0(Math.max(...sales.map(d => d.v)))} ج</b> أعلى يوم</span></div></div></div>
+        <div class="bd">${lolli(sales, { target: dayTarget, fmt: v => fm0(v) + ' ج', h: innerWidth > 1100 ? 400 : 230 })}<div class="chips" style="margin-top:10px"><span class="chip"><b>${sales.filter(d => d.v >= dayTarget).length}</b> يوم وصل للهدف من ${HOME_DAYS}</span><span class="chip"><b>${fm0(sumBy(sales, d => d.v))} ج</b> إجمالي الفترة</span><span class="chip"><b>${fm0(Math.max(...sales.map(d => d.v)))} ج</b> أعلى يوم</span></div></div></div>
       <div style="display:grid;gap:16px;align-content:start">
         <div class="card"><div class="hd"><h3>هدف الشهر</h3><span class="sub">${s.settings.salesTarget ? 'متحدد في الإعدادات' : 'متوسط آخر ٣٠ يوم +١٠٪'}</span></div><div class="bd gauge-card">${ring(tp, { size: 132, sw: 13, label: Math.round(tp * 100) + '%', sub: 'من الهدف' })}<div class="g-side"><div><small>اتباع لحد دلوقتي</small><b>${fm0(salesM)} ج</b></div><div><small>فاضل</small><b>${fm0(Math.max(0, target - salesM))} ج</b></div><div><small>المطلوب في اليوم</small><b>${fm0(Math.max(0, target - salesM) / Math.max(1, dim - +t.slice(8) + 1))} ج</b></div></div></div></div>
         <div class="card"><div class="hd"><h3>الخزنة والبنك</h3><span class="sub">آخر ١٤ يوم</span><div class="tools"><button class="btn sm" data-go="treasury">التفاصيل</button></div></div><div class="bd"><b style="font:800 26px var(--head)">${fm0(cashNow)} <em style="font-size:14px;color:var(--muted)">ج</em></b><div class="chips" style="margin:6px 0 4px">${[['1101', 'خزنة'], ['1102', 'بنك'], ['1103', 'إنستاباي']].map(([c, n]) => `<span class="chip">${n} <b>${fm0(E.bal(L, c))}</b></span>`).join('')}</div>${area(cashSeries)}</div></div>
@@ -91,20 +91,20 @@ PAGES.home = () => {
       <div class="card"><div class="hd"><h3>المبيعات آخر ١٤ يوم</h3><span class="sub">جملة وقطاعي</span><div class="tools legend"><span><i style="background:#D2452F"></i>جملة</span><span><i style="background:#F2B33D"></i>قطاعي</span></div></div>
         <div class="bd">${bars(daily.map(d => ({ label: d.label, v: d.w, v2: d.r, top: d.w + d.r ? Math.round((d.w + d.r) / 100000) + 'k' : '' })), { color: '#D2452F', stack: '#F2B33D', fmt: v => fm0(v) + ' ج' })}</div></div>
       <div class="card"><div class="hd"><h3>محتاج انتباهك</h3><div class="tools"><button class="btn sm" data-go="alerts">كل التنبيهات</button></div></div><div class="bd"><div class="list">
-        ${alertsList.slice(0, 8).map(a => `<div class="li" data-go="${a.go}" style="cursor:pointer"><span class="d" style="background:var(--${a.level === 'bad' ? 'bad' : a.level === 'warn' ? 'warn' : 'info'})"></span><div class="x">${tx(a.text)}</div></div>`).join('') || '<div class="empty">كله تمام، مفيش تنبيهات</div>'}
+        ${alertsList.slice(0, 8).map(a => `<div class="li" tabindex="0" data-go="${a.go}" style="cursor:pointer"><span class="d" style="background:var(--${a.level === 'bad' ? 'bad' : a.level === 'warn' ? 'warn' : 'info'})"></span><div class="x">${tx(a.text)}</div></div>`).join('') || '<div class="empty">كله تمام، مفيش تنبيهات</div>'}
         ${alertsList.length > 8 ? `<div class="crumb" style="padding-top:8px">و ${alertsList.length - 8} تنبيه كمان</div>` : ''}</div></div></div>
     </div>
     <div class="sec-title"><h2>الإنتاج والمخزون</h2></div>
     <div class="grid g3">
       <div class="card"><div class="hd"><h3>تشغيلات جارية</h3><div class="tools"><button class="btn sm" data-go="batches">الكل</button></div></div><div class="bd"><div class="list">
-        ${open.map(b => `<div class="li" data-go="batch/${b.id}" style="cursor:pointer"><span class="d" style="background:var(--warn)"></span><div class="x"><b class="mono">${esc(b.no)}</b> · ${esc(E.item(b.productId).name)}<small>اتصرف ${kgf(sumBy(b.issues.filter(i => !i.reversed && E.item(i.itemId).cat !== 'pack'), i => i.qty))} من ${kgf(b.planned)} كجم مخطط</small></div></div>`).join('') || '<div class="empty">مفيش تشغيلات مفتوحة</div>'}</div></div></div>
+        ${open.map(b => `<div class="li" tabindex="0" data-go="batch/${b.id}" style="cursor:pointer"><span class="d" style="background:var(--warn)"></span><div class="x"><b class="mono">${esc(b.no)}</b> · ${esc(E.item(b.productId).name)}<small>اتصرف ${kgf(sumBy(b.issues.filter(i => !i.reversed && E.item(i.itemId).cat !== 'pack'), i => i.qty))} من ${kgf(b.planned)} كجم مخطط</small></div></div>`).join('') || '<div class="empty">مفيش تشغيلات مفتوحة</div>'}</div></div></div>
       <div class="card"><div class="hd"><h3>${cost ? 'تكلفة الكيلو · آخر التشغيلات' : 'ناتج آخر التشغيلات'}</h3></div><div class="bd">${bars(lastB.map(b => ({ label: b.no.replace('T-', ''), v: cost ? b.costPerKg : b.output, top: cost ? fm0(b.costPerKg) : kgf(b.output) })), { fmt: v => cost ? fm0(v) + ' ج/كجم' : kgf(v) + ' كجم' })}</div></div>
       <div class="card"><div class="hd"><h3>المخزون حسب المكان</h3><span class="sub">كجم</span></div><div class="bd">${hbars(byWh, v => kgf(v))}</div></div>
     </div>
     <div style="margin-top:16px">
       <div class="card"><div class="hd"><h3>تشغيلات الجزارة</h3><div class="tools">${U.quickFor().some(q => q[0] === 'bu-new') ? `<button class="btn sm p" data-act="bu-new">${ic('plus')} تشغيلة جزارة جديدة</button>` : ''}<button class="btn sm" data-go="cutting">الكل</button></div></div><div class="bd">
         <div class="chips" style="margin-bottom:8px"><span class="chip"><b>${kgf(sumBy(buT, r => E.butOut(r)))} كجم</b> ناتج النهارده</span><span class="chip"><b>${kgf(buOut)} كجم</b> ناتج الشهر</span><span class="chip"><b>${pct(buIn - buOut, buIn)}</b> فقد الشهر</span>${cost ? `<span class="chip"><b>${buOut ? fm0(E.mulDiv(buCost, 1000, buOut)) : '—'} ج</b> تكلفة الكيلو</span>` : ''}</div>
-        <div class="list">${buOpen.map(r => { const i = E.butIn(r), o = E.butOut(r); return `<div class="li" data-go="butchery/${r.id}" style="cursor:pointer"><span class="d" style="background:var(--warn)"></span><div class="x"><b class="mono">${esc(r.no)}</b> · ${r.inputs.map(x => esc(E.item(x.itemId).name)).join('، ')}<small>داخل ${kgf(i)} كجم · ناتج ${kgf(o)} كجم · فقد ${pct(i - o, i)}${cost ? ` · تكلفة ${fm0(E.butCost(r))} ج` : ''}</small></div></div>`; }).join('') || '<div class="empty">مفيش تشغيلة جزارة شغالة دلوقتي</div>'}</div></div></div>
+        <div class="list">${buOpen.map(r => { const i = E.butIn(r), o = E.butOut(r); return `<div class="li" tabindex="0" data-go="butchery/${r.id}" style="cursor:pointer"><span class="d" style="background:var(--warn)"></span><div class="x"><b class="mono">${esc(r.no)}</b> · ${r.inputs.map(x => esc(E.item(x.itemId).name)).join('، ')}<small>داخل ${kgf(i)} كجم · ناتج ${kgf(o)} كجم · فقد ${pct(i - o, i)}${cost ? ` · تكلفة ${fm0(E.butCost(r))} ج` : ''}</small></div></div>`; }).join('') || '<div class="empty">مفيش تشغيلة جزارة شغالة دلوقتي</div>'}</div></div></div>
     </div>
     <div class="grid g2">
       <div class="card"><div class="hd"><h3>المبيعات حسب نوع العميل</h3><span class="sub">الشهر ده</span></div><div class="bd">${donut(custMix)}</div></div>
@@ -134,7 +134,7 @@ PAGES.flow = () => {
     st('worker', 'الصرف على التشغيلة', `${bOpen.length} جارية`, `حد التنبيه ${s.settings.issueLimitKg} كجم للصنف`, 'من: تحت التشغيل · إلى: الخامات', 'العامل من التابلت'),
     st('batches', 'قفل التشغيلة والتعبئة', `${bM.length} تشغيلة`, `الشهر ده · ${kgf(sumBy(bM, b => b.output))} كجم`, 'من: المنتج التام · إلى: تحت التشغيل', 'مشرف الإنتاج'),
     st('stock', `فريزرات المنتج التام (${E.whs('fg').length})`, `${kgf(kgOf(whAll('fg')))} كجم`, 'عبوات ½ لحد ٢ كيلو', cost ? 'قيمته ' + fm0(E.bal(L, '1305')) + ' ج' : '', 'أمين المخزن'),
-    st('invoices', 'الفاتورة', `${vM.length} فاتورة`, `الشهر ده · ${fm0(sumBy(vM, v => v.total))} ج`, 'العميل / المبيعات + الضريبة · تكلفة المبيعات / المنتج التام', 'المبيعات'),
+    st('invoices', 'الفاتورة', `${vM.length} فاتورة`, `الشهر ده · ${fm0(sumBy(E.salesFlow({ from: ms }), v => v.total))} ج`, 'العميل / المبيعات + الضريبة · تكلفة المبيعات / المنتج التام', 'المبيعات'),
     st('customers', 'التحصيل', `${fm0(E.bal(L, '1201'))} ج`, 'مديونيات العملاء الآجل', 'من: الخزنة/البنك · إلى: العميل', 'المحاسب'),
     st('reports', 'القوائم المالية', ok ? '✓ متوازنة' : '✗ فيه فرق', 'دخل · ميزانية · تشغيل ومتاجرة', '', 'المالك والمحاسب'),
   ];
@@ -153,7 +153,7 @@ PAGES.flow = () => {
       <div class="card"><div class="hd"><h3>${esc(tb.no)} · ${esc(E.item(tb.productId).name)}</h3></div><div class="bd"><div class="list">${tb.issues.filter(i => !i.reversed).map(i => `<div class="li"><span class="d" style="background:var(--red)"></span><div class="x">${esc(E.item(i.itemId).name)} · ${qtyf(i.qty, E.item(i.itemId).unit)}<small class="mono">${i.parts.map(p => esc(p.code)).join('، ')}</small></div>${cost ? `<b class="num">${fm0(i.value)}</b>` : ''}</div>`).join('')}</div>
         <div class="note ok" style="margin-top:10px">ناتج ${kgf(tb.output)} كجم · هدر ${pct(tb.waste, tb.inputKg)}${cost ? ` · تكلفة الكيلو <b>${fm(tb.costPerKg)} ج</b>` : ''}</div></div></div>
       <div class="arrow">←</div>
-      <div class="card"><div class="hd"><h3>راح لمين</h3><span class="sub">الفواتير اللي اتباع فيها</span></div><div class="bd"><div class="list">${downs.map(d => `<div class="li" data-go="invoice/${d.v.id}" style="cursor:pointer"><span class="d" style="background:var(--ok)"></span><div class="x"><b>${esc(E.partner(d.v.customerId).name)}</b><small class="mono">${esc(d.v.no)} · ${df(d.v.date)}</small></div><b class="num">${kgf(d.q)} كجم</b></div>`).join('') || '<div class="empty">لسه متباعش منها حاجة</div>'}</div></div></div>
+      <div class="card"><div class="hd"><h3>راح لمين</h3><span class="sub">الفواتير اللي اتباع فيها</span></div><div class="bd"><div class="list">${downs.map(d => `<div class="li" tabindex="0" data-go="invoice/${d.v.id}" style="cursor:pointer"><span class="d" style="background:var(--ok)"></span><div class="x"><b>${esc(E.partner(d.v.customerId).name)}</b><small class="mono">${esc(d.v.no)} · ${df(d.v.date)}</small></div><b class="num">${kgf(d.q)} كجم</b></div>`).join('') || '<div class="empty">لسه متباعش منها حاجة</div>'}</div></div></div>
     </div>`;
   }
   page('مسار البضاعة', `
@@ -166,7 +166,7 @@ PAGES.flow = () => {
 /* ========== ALERTS ========== */
 PAGES.alerts = () => {
   const s = S(); const tb = tabs('al', [['new', 'الجديدة'], ['all', 'الكل'], ['live', 'المخزون والصلاحية دلوقتي']], 'new');
-  const KIND = { limit: 'تجاوز حد الصرف', correction: 'طلب تصحيح', low: 'صنف قرب يخلص', exp: 'صلاحية', request: 'طلب حساب', order: 'طلب واتساب' };
+  const KIND = { limit: 'تجاوز حد الصرف', correction: 'طلب تصحيح', low: 'صنف قرب يخلص', exp: 'صلاحية', request: 'طلب حساب', order: 'طلب واتساب', packing: 'التقفيل', change: 'طلب تعديل' };
   let body;
   if (tb.cur === 'live') {
     const live = E.stockAlerts();
@@ -332,7 +332,7 @@ function outWire(b) {
 }
 ACTS['bo-add'] = async id => {
   const z = BO.s === -1 ? toI(BO.g || '0') || 0 : BO.s, c = toI(BO.n || '0') || 0, el = document.getElementById(!z ? 'bo-g' : 'bo-n');
-  if (!z || !c) { if (el) { el.focus(); U.pinError && U.pinError(el, !z ? 'اكتب وزن الطبق بالجرام' : 'اكتب عدد العبوات'); } return; }
+  if (!z || !c) { if (el) { el.focus(); U.pinError(el.closest('.bo-form') || el.closest('.bd'), !z ? 'اكتب وزن الطبق بالجرام' : 'اكتب عدد العبوات'); } return; }
   const pn = E.item(BO.p).name, ok = await run(() => E.batchOutput({ batchId: id, productId: BO.p, packSize: z, count: c, wh: BO.w || undefined }), `اتضاف ${c.toLocaleString('en-US')} × ${pn} ${packName(z)}`);
   if (ok) { BO.n = ''; U.render(); const f = document.getElementById('bo-n'); if (f) f.focus(); }
 };
@@ -348,7 +348,7 @@ ACTS['corr-req'] = arg => {
 };
 function issueForm(bid) {
   const spice = E.batchById(bid).status === 'spice', cats = spice ? ['spice'] : ['meat', 'byproduct'];
-  return `<div class="fgrid"><label class="fld"><span>${spice ? 'التوابل' : 'الصنف'} (من تلاجات الإنتاج)</span><select class="f" id="is-i">${S().items.filter(i => cats.includes(i.cat) && !i.waste && i.active !== false).map(i => `<option value="${i.id}">${esc(i.name)} · متاح ${kgf(E.available(i.id, E.rawStores()))} كجم</option>`).join('')}</select></label>
+  return `<div class="fgrid"><label class="fld"><span>${spice ? 'التوابل' : 'الصنف'} (من تلاجات الإنتاج)</span><select class="f" id="is-i">${S().items.filter(i => cats.includes(i.cat) && !i.waste && i.active !== false).map(i => `<option value="${i.id}">${esc(i.name)} · متاح ${kgf(E.usable(i.id))} كجم</option>`).join('')}</select></label>
     <label class="fld"><span>الكمية (كجم)</span><input class="f" id="is-q" type="number" min="0.1" step="0.1"></label></div>
     <div class="note">بعد التأكيد السطر بيتقفل ومينفعش يتعدل. ${spice ? 'لما التوابل تخلص دوس «قفل التوابل» علشان التشغيلة تروح للتقفيل.' : 'التوابل بتتصرف في مرحلتها بعد ما اللحوم تتقفل.'}</div>`;
 }
@@ -423,25 +423,24 @@ PAGES.worker = () => {
     const packing = b.status === 'packing', spicing = b.status === 'spice', boss = ['owner', 'supervisor'].includes(r);
     const cats = packing ? [['pack', 'مواد تعبئة وتقفيل']] : spicing ? [['spice', 'توابل وإضافات']] : [['meat', 'لحوم']];
     if (!cats.some(([c]) => c === WK.cat)) { WK.cat = cats[0][0]; WK.sub = ''; WK.item = null; WK.qty = ''; }
-    const store = c => (c === 'pack' ? E.packStores() : E.rawStores());
     const pool = s.items.filter(i => i.cat === WK.cat && i.active !== false);
     const subs = WK.cat === 'meat' ? [...new Set([...E.MEAT_SECTIONS, ...pool.map(i => i.sub).filter(Boolean)])].filter(x => E.MEAT_SECTIONS.includes(x) || pool.some(i => i.sub === x)) : [];
     const unsorted = WK.cat === 'meat' && pool.some(i => !i.sub);
     if (WK.sub && WK.sub !== '-' && !subs.includes(WK.sub)) WK.sub = '';
     const wq = WK.q.trim();
-    const items = pool.filter(i => (!wq || i.name.includes(wq) || (i.code || '').toLowerCase().includes(wq.toLowerCase())) && (wq || !WK.sub || (WK.sub === '-' ? !i.sub : i.sub === WK.sub)));
+    const items = pool.filter(i => U.hit(wq, i.name, i.code) && (wq || !WK.sub || (WK.sub === '-' ? !i.sub : i.sub === WK.sub)));
     const it = WK.item && E.item(WK.item);
     const pc = it && it.unit === 'pc', show = (n, u) => (u === 'pc' ? `${n.toLocaleString('en-US')} قطعة` : `${kgf(n)} كجم`);
     const g = it ? ((pc ? toI(WK.qty || '0') : toG(WK.qty || '0')) || 0) : 0;
     const already = it ? E.issuedOf(b, it.id) : 0;
-    const av = it ? E.available(it.id, store(it.cat)) : 0;
+    const av = it ? E.usable(it.id) : 0;
     const canHand = !packing && ['owner', 'supervisor', 'worker'].includes(r), stageCat = i => { const c = E.item(i.itemId).cat; return packing ? c === 'pack' : spicing ? c === 'spice' : c !== 'pack' && c !== 'spice'; };
     right = `<div class="card"><div class="hd"><h3>٢. اختار الصنف</h3><div class="tools seg">${cats.map(([c, t]) => `<button class="${WK.cat === c ? 'on' : ''}" data-act="wk-cat" data-arg="${c}">${t}</button>`).join('')}</div></div><div class="bd">
       ${packing ? '<div class="note info">التشغيلة دي عند التقفيل: سجّل الأكياس والاستيكرات والأطباق اللي اتصرفت، وبعدها عدد العبوات اللي طلعت تحت.</div>' : spicing ? '<div class="note info">عامل اللحوم قفل اللحمة. اصرف التوابل والإضافات، وبعدها اقفل التوابل.</div>' : ''}
       <div class="wk-filter"><input class="f" id="wk-q" type="search" placeholder="ابحث باسم الصنف" value="${esc(WK.q)}" aria-label="ابحث باسم الصنف">
         ${subs.length ? `<div class="seg wk-subs"><button class="${WK.sub ? '' : 'on'}" data-act="wk-sub" data-arg="">الكل</button>${subs.map(x => `<button class="${WK.sub === x ? 'on' : ''}" data-act="wk-sub" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}${unsorted ? `<button class="${WK.sub === '-' ? 'on' : ''}" data-act="wk-sub" data-arg="-">من غير قسم</button>` : ''}</div>` : ''}</div>
       <div class="wk-items">
-      ${items.length ? '' : '<div class="empty">مفيش صنف بالاسم ده</div>'}${items.map(i => { const a = E.available(i.id, store(i.cat)), done = E.issuedOf(b, i.id); return `<button class="wk-i ${WK.item === i.id ? 'on' : ''}" data-act="wk-item" data-arg="${i.id}" ${a ? '' : 'disabled'}><b>${esc(i.name)}</b><small>متاح ${show(a, i.unit)}</small>${done ? `<small style="color:var(--red)">اتصرف ${show(done, i.unit)}</small>` : ''}</button>`; }).join('')}</div></div></div>
+      ${items.length ? '' : '<div class="empty">مفيش صنف بالاسم ده</div>'}${items.map(i => { const a = E.usable(i.id), done = E.issuedOf(b, i.id); return `<button class="wk-i ${WK.item === i.id ? 'on' : ''}" data-act="wk-item" data-arg="${i.id}" ${a ? '' : 'disabled'}><b>${esc(i.name)}</b><small>متاح ${show(a, i.unit)}</small>${deadRaw(i)}${done ? `<small style="color:var(--red)">اتصرف ${show(done, i.unit)}</small>` : ''}</button>`; }).join('')}</div></div></div>
     ${it ? `<div class="card"><div class="hd"><h3>٣. ${pc ? 'العدد' : 'الكمية بالكيلو'}: ${esc(it.name)}</h3></div><div class="bd wk-weigh">
       <div class="wk-pad"><div class="wk-qty ${WK.qty ? '' : 'empty'}" id="wk-qty"><b>${esc(WK.qty || '0')}</b><small>${pc ? 'قطعة' : 'كجم'}</small></div>
       <div class="pad">${['7', '8', '9', '4', '5', '6', '1', '2', '3', pc ? '' : '.', '0', '⌫'].map(k => k ? `<button data-act="wk-key" data-arg="${k}"${k === '⌫' ? ' aria-label="امسح رقم" title="امسح رقم"' : ''}>${k}</button>` : '<span></span>').join('')}</div></div>
@@ -502,16 +501,18 @@ function workerCut(views) {
   const wq = document.getElementById('wkc-q'); let tq;
   if (wq) wq.oninput = e => { clearTimeout(tq); tq = setTimeout(() => { WK.q = e.target.value; WK.item = null; WK.qty = ''; U.render(); const n = document.getElementById('wkc-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
 }
+// how much of a raw item is past its date and so left out of «متاح»
+const deadRaw = i => { const q = i.cat === 'pack' ? 0 : E.available(i.id, E.rawStores()) - E.usable(i.id); return q > 0 ? `<small style="color:var(--red)">منتهي ${qtyf(q, i.unit)}</small>` : ''; };
 /* raw meat a butchery run takes, and the worker's picker for it (sections, item buttons, number pad) */
 const cutInItems = (spice) => S().items.filter(i => (spice ? i.cat === 'spice' : ['carcass', 'meat', 'byproduct'].includes(i.cat)) && !i.rework && !i.waste && i.unit === 'kg' && i.active !== false);
 function cutPicker(r) {
-  const sp = WK.cutCat === 'spice', s = S(), pool = cutInItems(sp), store = E.rawStores();
+  const sp = WK.cutCat === 'spice', s = S(), pool = cutInItems(sp);
   const subs = sp ? [] : [...new Set([...E.MEAT_SECTIONS, ...pool.map(i => i.sub).filter(Boolean)])].filter(x => pool.some(i => i.sub === x));
   if (WK.sub && WK.sub !== '-' && !subs.includes(WK.sub)) WK.sub = '';
   const wq = (WK.q || '').trim(), mine = id => r.inputs.filter(x => x.itemId === id).reduce((a, x) => a + x.qty, 0);
-  const items = pool.filter(i => (!wq || i.name.includes(wq) || (i.code || '').toLowerCase().includes(wq.toLowerCase())) && (wq || !WK.sub || (WK.sub === '-' ? !i.sub : i.sub === WK.sub)))
-    .sort((a, c) => (E.available(c.id, store) > 0) - (E.available(a.id, store) > 0) || (a.cat === 'carcass' ? 0 : 1) - (c.cat === 'carcass' ? 0 : 1));
-  const it = WK.item && pool.find(i => i.id === WK.item), g = it ? toG(WK.qty || '0') || 0 : 0, av = it ? E.available(it.id, store) : 0;
+  const items = pool.filter(i => U.hit(wq, i.name, i.code) && (wq || !WK.sub || (WK.sub === '-' ? !i.sub : i.sub === WK.sub)))
+    .sort((a, c) => (E.usable(c.id) > 0) - (E.usable(a.id) > 0) || (a.cat === 'carcass' ? 0 : 1) - (c.cat === 'carcass' ? 0 : 1));
+  const it = WK.item && pool.find(i => i.id === WK.item), g = it ? toG(WK.qty || '0') || 0 : 0, av = it ? E.usable(it.id) : 0;
   const own = ['worker'].includes(U.role()), back = x => !own || x.by === E.me().id;
   const inCols = [{ t: 'الصنف', f: x => `<b>${esc(E.item(x.itemId).name)}</b>` }, { t: 'الوزن', n: 1, f: x => kgf(x.qty) + ' كجم' }, { t: 'الدفعة', f: x => `<span class="mono">${esc(x.code)}</span>` }, { t: 'بواسطة', f: x => esc(E.userName(x.by)) }, { t: 'الوقت', f: x => (x.at || '').slice(11, 16) },
     { t: '', f: x => (back(x) ? `<button class="btn sm dan" data-act="bu-indrop" data-arg="${r.id}|${x.id}" aria-label="رجّع السطر ده للمخزن">رجّع</button>` : '') }];
@@ -519,7 +520,7 @@ function cutPicker(r) {
       ${sp ? '<div class="note info">التوابل اختيارية: اصرفها بس لو القطعيات اتتبلت. وزنها وتكلفتها بيدخلوا على التشغيلة.</div>' : ''}
       <div class="wk-filter"><input class="f" id="wkc-q" type="search" placeholder="ابحث باسم الصنف" value="${esc(WK.q || '')}" aria-label="ابحث باسم الصنف">
         ${subs.length ? `<div class="seg wk-subs"><button class="${WK.sub ? '' : 'on'}" data-act="wk-sub" data-arg="">الكل</button>${subs.map(x => `<button class="${WK.sub === x ? 'on' : ''}" data-act="wk-sub" data-arg="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}</div>
-      <div class="wk-items">${items.length ? '' : '<div class="empty">مفيش صنف بالاسم ده</div>'}${items.map(i => { const a = E.available(i.id, store), d = mine(i.id); return `<button class="wk-i ${WK.item === i.id ? 'on' : ''}" data-act="wk-item" data-arg="${i.id}" ${a ? '' : 'disabled'}><b>${esc(i.name)}</b><small>متاح ${kgf(a)} كجم</small>${d ? `<small style="color:var(--red)">اتصرف ${kgf(d)} كجم</small>` : ''}</button>`; }).join('')}</div></div></div>
+      <div class="wk-items">${items.length ? '' : '<div class="empty">مفيش صنف بالاسم ده</div>'}${items.map(i => { const a = E.usable(i.id), d = mine(i.id); return `<button class="wk-i ${WK.item === i.id ? 'on' : ''}" data-act="wk-item" data-arg="${i.id}" ${a ? '' : 'disabled'}><b>${esc(i.name)}</b><small>متاح ${kgf(a)} كجم</small>${deadRaw(i)}${d ? `<small style="color:var(--red)">اتصرف ${kgf(d)} كجم</small>` : ''}</button>`; }).join('')}</div></div></div>
     ${it ? `<div class="card"><div class="hd"><h3>الوزن بالكيلو: ${esc(it.name)}</h3></div><div class="bd wk-weigh">
       <div class="wk-pad"><div class="wk-qty ${WK.qty ? '' : 'empty'}" id="wk-qty"><b>${esc(WK.qty || '0')}</b><small>كجم</small></div>
       <div class="pad">${['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'].map(k => `<button data-act="wk-key" data-arg="${k}"${k === '⌫' ? ' aria-label="امسح رقم" title="امسح رقم"' : ''}>${k}</button>`).join('')}</div></div>
@@ -574,7 +575,7 @@ PAGES.cutting = () => {
   }
   page('تشغيلات الجزارة', `<div class="bar">${tb.html}</div>${body}`);
 };
-const calfLots = () => S().lots.filter(l => ['carcass', 'meat', 'byproduct'].includes(E.item(l.itemId).cat) && !E.item(l.itemId).rework && l.qty > 0 && ['raw', 'receiving'].includes(E.whUse(l.wh))).sort((a, b) => ((E.item(a.itemId).cat === 'carcass' ? 0 : 1) - (E.item(b.itemId).cat === 'carcass' ? 0 : 1)) || b.n - a.n); // calves first, newest lot first
+const calfLots = () => S().lots.filter(l => !U.expired(l) && ['carcass', 'meat', 'byproduct'].includes(E.item(l.itemId).cat) && !E.item(l.itemId).rework && l.qty > 0 && ['raw', 'receiving'].includes(E.whUse(l.wh))).sort((a, b) => ((E.item(a.itemId).cat === 'carcass' ? 0 : 1) - (E.item(b.itemId).cat === 'carcass' ? 0 : 1)) || b.n - a.n); // calves first, newest lot first
 ACTS['bu-new'] = () => {
   const lots = calfLots();
   modal('تشغيلة جزارة جديدة', `<div class="note info">افتح التشغيلة، والعمال يصرفوا عليها الخامة (لحم بالعضم، زنود…) من «شاشة العامل» ← «الجزارة»، زي التشغيلة العادية. أو اختار دفعة معيّنة تدخل دلوقتي.</div>
@@ -591,7 +592,7 @@ const buWhSel = (it, cur, id) => { const ws = buWhs(it), v = ws.some(w => w.id =
 function buForm(r, newItem) {
   const s = S();
   const outs = s.items.filter(i => ((i.cat === 'meat' || i.cat === 'byproduct') && !i.rework || (i.cat === 'product' && i.group !== 'مصنعات')) && i.active !== false);
-  const q = BU.q.trim(), shown = outs.filter(i => !q || i.name.includes(q) || i.code.toLowerCase().includes(q.toLowerCase()));
+  const q = BU.q.trim(), shown = outs.filter(i => U.hit(q, i.name, i.code));
   if (!shown.some(i => i.id === BU.item)) BU.item = (shown.find(i => i.cat !== 'product') || shown[0] || {}).id || '';
   const selIt = BU.item && E.item(BU.item); if (selIt && selIt.cat === 'product') BU.mode = 'n';
   return `<div class="card no-print"><div class="hd"><h3>إضافة ناتج</h3><span class="sub">بالوزن، أو بالعدد × وزن الحتة (زي ½ كيلو)</span></div><div class="bd">
@@ -634,7 +635,7 @@ PAGES.butchery = id => {
       <table><thead><tr><th>م</th><th>الصنف</th><th>الوحدة</th><th class="n">الكمية</th><th>التلاجة</th>${cost && r.status === 'closed' ? '<th class="n">التكلفة</th>' : ''}<th>ملاحظات</th>${can ? '<th class="no-print"></th>' : ''}</tr></thead>
         <tbody>${r.outputs.map((o, k) => `<tr><td>${k + 1}</td><td>${lineName(o)}</td><td>${o.count ? 'عدد' : 'كجم'}</td><td class="n">${o.count ? `${o.count} <small>(${kgf(o.qty)} كجم)</small>` : kgf(o.qty)}</td><td>${o.wh ? esc(E.whName(o.wh)) : '<span class="crumb">وقت القفل</span>'}</td>${cost && r.status === 'closed' ? `<td class="n">${fm(o.value)}</td>` : ''}<td>${esc(o.note || '')}${o.lotCode ? ` <span class="mono">${esc(o.lotCode)}</span>` : ''}</td>${can ? `<td class="no-print" style="white-space:nowrap"><button class="btn sm" data-act="bu-edit" data-arg="${r.id}|${o.id}">تعديل</button> <button class="btn sm dan" data-act="bu-drop" data-arg="${r.id}|${o.id}" aria-label="شيل السطر">✕</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="7"><div class="empty">لسه مفيش ناتج</div></td></tr>`}
           <tr class="tot"><td colspan="3">الإجمالي</td><td class="n">${kgf(outKg)} كجم</td><td></td>${cost && r.status === 'closed' ? `<td class="n">${fm(E.butCost(r))}</td>` : ''}<td>الداخل ${kgf(inKg)} كجم · الفقد ${kgf(loss)} كجم (${pct(loss, inKg)})</td>${can ? '<td class="no-print"></td>' : ''}</tr></tbody></table>
-      <div style="display:flex;gap:40px;font-size:12.5px;color:#666;padding-top:18px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">المسئول</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">المستلم</span></div>
+      <div style="display:flex;gap:40px;font-size:13px;color:#666;padding-top:18px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">المسئول</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">المستلم</span></div>
     </div>
     <div class="card no-print"><div class="hd"><h3>سجل التشغيلة</h3></div><div class="bd">${chatter(r.no)}</div></div></div>`, { crumb: '<a href="#cutting">تشغيلات الجزارة</a> / ' + esc(r.no) });
   buWire();
@@ -646,9 +647,9 @@ ACTS['bu-add'] = async id => {
   if (ok) BU.item = '';
 };
 ACTS['bu-drop'] = arg => { const [id, lineId] = arg.split('|'); run(() => E.butcheryDropOutput({ id, lineId }), 'اتشال السطر'); };
-ACTS['bu-issue'] = id => { const its = [...cutInItems(), ...cutInItems(true)].filter(i => E.available(i.id, E.rawStores()) > 0);
+ACTS['bu-issue'] = id => { const its = [...cutInItems(), ...cutInItems(true)].filter(i => E.usable(i.id) > 0);
   if (!its.length) { toast('مفيش لحمة خام في التلاجات أو مخزن الاستلام', 'bad'); return; }
-  modal('صرف على التشغيلة', `<div class="fgrid"><label class="fld"><span>الصنف</span><select class="f" id="bx-i">${[[false, 'لحوم'], [true, 'توابل (اختياري)']].map(([sp, t]) => { const g = its.filter(i => (i.cat === 'spice') === sp); return g.length ? `<optgroup label="${t}">${g.map(i => `<option value="${i.id}">${esc(i.name)} · متاح ${kgf(E.available(i.id, E.rawStores()))} كجم</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
+  modal('صرف على التشغيلة', `<div class="fgrid"><label class="fld"><span>الصنف</span><select class="f" id="bx-i">${[[false, 'لحوم'], [true, 'توابل (اختياري)']].map(([sp, t]) => { const g = its.filter(i => (i.cat === 'spice') === sp); return g.length ? `<optgroup label="${t}">${g.map(i => `<option value="${i.id}">${esc(i.name)} · متاح ${kgf(E.usable(i.id))} كجم</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
     <label class="fld"><span>الوزن (كجم)</span><input class="f" id="bx-q" type="number" min="0.1" step="0.1"></label></div><div class="note">بيتصرف من أقدم دفعة الأول، زي التشغيلة العادية.</div>`,
   { saveText: 'تأكيد الصرف', save: async () => { const g = toG(val('bx-q')); await E.butcheryIssue({ id, itemId: val('bx-i'), qty: g }); toast(`اتصرف ${kgf(g)} كجم`, 'ok'); } }); };
 ACTS['bu-in'] = id => { const lots = calfLots(); if (!lots.length) { toast('مفيش لحمة خام تانية في المخزن', 'bad'); return; }
@@ -742,22 +743,22 @@ PAGES.products = () => {
   s.lots.filter(l => l.qty > 0 && E.item(l.itemId).cat === 'product' && fz.some(w => w.id === l.wh) && (!wf || l.wh === wf)).forEach(l => {
     const it = E.item(l.itemId); if (gf && it.group !== gf) return; if (!match('pq', it.name, it.code, l.code)) return;
     const k = l.itemId + '|' + l.wh + '|' + l.packSize; let r = rows.find(x => x.k === k);
-    if (!r) { r = { k, it, wh: l.wh, size: l.packSize, qty: 0, value: 0, exp: l.expDate, batches: new Set(), nw: 0 }; rows.push(r); }
-    if (l.inDate >= prNew) r.nw = 1;
+    if (!r) { r = { k, it, wh: l.wh, size: l.packSize, qty: 0, value: 0, exp: l.expDate, batches: new Set(), nw: 0, dead: 0 }; rows.push(r); }
+    if (l.inDate >= prNew) r.nw = 1; if (U.expired(l)) r.dead += l.qty;
     r.qty += l.qty; r.value += l.value; if (l.expDate < r.exp) r.exp = l.expDate; if (l.src && l.src.no) r.batches.add(l.src.no);
   });
   rows.sort((a, b) => (b.nw - a.nw) || a.it.name.localeCompare(b.it.name, 'ar') || a.wh.localeCompare(b.wh) || a.size - b.size); // packs that came in today or yesterday first
   const cols = [{ t: 'المنتج', f: r => `<b>${esc(r.it.name)}</b>${r.nw ? ' <span class="pill info">جديد</span>' : ''}` }, { t: 'القسم', f: r => esc(r.it.group || '') }, { t: 'الفريزر', f: r => esc(E.whName(r.wh)) }, { t: 'العبوة', f: r => packName(r.size) },
-    { t: 'العدد', n: 1, f: r => `<b>${Math.floor(r.qty / r.size)}</b>` }, { t: 'الكمية', n: 1, f: r => kgf(r.qty) + ' كجم' }, { t: 'أقرب صلاحية', f: r => `${df(r.exp)} ${expPill(r.exp)}` }, { t: 'التشغيلات', f: r => `<span class="mono">${[...r.batches].sort().reverse().slice(0, 3).map(esc).join('، ')}</span>` }];
+    { t: 'العدد', n: 1, f: r => `<b>${Math.floor(r.qty / r.size)}</b>` }, { t: 'الكمية', n: 1, f: r => kgf(r.qty) + ' كجم' }, { t: 'أقرب صلاحية', f: r => `${df(r.exp)} ${expPill(r.exp)}${r.dead ? ` <small style="color:var(--bad)">${Math.floor(r.dead / r.size)} عبوة</small>` : ''}` }, { t: 'التشغيلات', f: r => `<span class="mono">${[...r.batches].sort().reverse().slice(0, 3).map(esc).join('، ')}</span>` }];
   if (cost) cols.push({ t: 'القيمة', n: 1, f: r => fm(r.value) }, { t: 'تكلفة الكيلو', n: 1, f: r => `<b>${fm(E.mulDiv(r.value, 1000, r.qty))}</b>` }, { t: 'سعر البيع للكيلو', n: 1, f: r => fm(r.it.priceRetail) + (r.it.priceWholesale && r.it.priceWholesale !== r.it.priceRetail ? ` <small class="ws">جملة ${fm0(r.it.priceWholesale)}</small>` : '') });
   // raw cuts with a sale price (e.g. صره): stock per fridge, cost and price, sold by weight from the sale screen and the WhatsApp bot
   const rawRows = [];
   s.items.filter(i => ['meat', 'carcass', 'byproduct'].includes(i.cat) && E.rawSellable(i) && i.active !== false && i.priceRetail > 100 && match('pq', i.name, i.code)).forEach(it => {
     for (const w of E.sellStores(it)) { const ls = s.lots.filter(l => l.itemId === it.id && l.wh === w && l.qty > 0); if (!ls.length) continue;
-      rawRows.push({ it, wh: w, qty: sumBy(ls, l => l.qty), value: sumBy(ls, l => l.value), exp: ls.map(l => l.expDate).sort()[0] }); }
+      rawRows.push({ it, wh: w, qty: sumBy(ls, l => l.qty), value: sumBy(ls, l => l.value), exp: ls.map(l => l.expDate).sort()[0], dead: sumBy(ls.filter(U.expired), l => l.qty) }); }
   });
   rawRows.sort((a, b) => a.it.name.localeCompare(b.it.name, 'ar'));
-  const rawCols = [{ t: 'الصنف', f: r => `<b>${esc(r.it.name)}</b>` }, { t: 'المكان', f: r => esc(E.whName(r.wh)) }, { t: 'الكمية', n: 1, f: r => r.it.unit === 'kg' ? kgf(r.qty) + ' كجم' : r.qty + ' قطعة' }, { t: 'أقرب صلاحية', f: r => `${df(r.exp)} ${expPill(r.exp)}` },
+  const rawCols = [{ t: 'الصنف', f: r => `<b>${esc(r.it.name)}</b>` }, { t: 'المكان', f: r => esc(E.whName(r.wh)) }, { t: 'الكمية', n: 1, f: r => r.it.unit === 'kg' ? kgf(r.qty) + ' كجم' : r.qty + ' قطعة' }, { t: 'أقرب صلاحية', f: r => `${df(r.exp)} ${expPill(r.exp)}${r.dead ? ` <small style="color:var(--bad)">${qtyf(r.dead, r.it.unit)}</small>` : ''}` },
     ...(cost ? [{ t: 'تكلفة الكيلو', n: 1, f: r => fm(E.mulDiv(r.value, r.it.unit === 'kg' ? 1000 : 1, r.qty)) }] : []), { t: 'سعر البيع', n: 1, f: r => fm(r.it.priceRetail) + (r.it.priceWholesale && r.it.priceWholesale !== r.it.priceRetail ? ` <small class="ws">جملة ${fm0(r.it.priceWholesale)}</small>` : '') },
     ...(U.isOwner() ? [{ t: 'الهامش', n: 1, f: r => { const c = E.mulDiv(r.value, r.it.unit === 'kg' ? 1000 : 1, r.qty); return c ? `<span class="cs-m ${r.it.priceRetail < c ? 'neg' : ''}">\u2066${((r.it.priceRetail - c) / r.it.priceRetail * 100).toFixed(0)}%\u2069</span>` : '—'; } }] : [])];
   page('المنتجات', `<div class="kpis">${fz.map(w => { const l = s.lots.filter(x => x.wh === w.id && x.qty > 0 && E.item(x.itemId).cat === 'product'); return `<div class="kpi ${wf === w.id ? 'main' : ''}"><small>${esc(w.name)}</small><b>${kgf(sumBy(l, x => x.qty))} <em>كجم</em></b><span class="t">${new Set(l.map(x => x.itemId)).size} منتج</span></div>`; }).join('')}</div>
@@ -776,18 +777,19 @@ PAGES.stock = () => {
   const cat = U.FILTER.scat || '', wh = U.FILTER.swh || '';
   const catSel = `<select class="f" id="s-cat" style="width:auto"><option value="">كل الأنواع</option>${Object.entries(E.CAT_NAME).map(([k, n]) => `<option value="${k}" ${cat === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   const whSel = `<select class="f" id="s-wh" style="width:auto"><option value="">كل الأماكن</option>${E.warehouses().map(w => `<option value="${w.id}" ${wh === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>`;
+  const dead = s.lots.filter(U.expired), onlyDead = !!U.FILTER.sexp && dead.length > 0;
   let body = '', bar = '';
   const canMove = ['owner', 'storekeeper', 'supervisor'].includes(U.role()), canWO = ['owner', 'storekeeper'].includes(U.role());
   if (tb.cur === 'items') {
-    const rows = s.items.filter(i => (!cat || i.cat === cat) && match('sq', i.name, i.code)).map(i => { const ls = s.lots.filter(l => l.itemId === i.id && l.qty > 0 && (!wh || l.wh === wh)); return { i, q: sumBy(ls, l => l.qty), v: sumBy(ls, l => l.value), nw: ls.some(isNew) }; }).map((r, k) => ({ ...r, k })).sort((a, b) => (b.nw - a.nw) || ((b.q > 0) - (a.q > 0)) || a.k - b.k); // just received first, then what we have, then the rest
+    const rows = s.items.filter(i => (!cat || i.cat === cat) && match('sq', i.name, i.code)).map(i => { const ls = s.lots.filter(l => l.itemId === i.id && l.qty > 0 && (!wh || l.wh === wh)); return { i, q: sumBy(ls, l => l.qty), v: sumBy(ls, l => l.value), nw: ls.some(isNew), dead: sumBy(ls.filter(U.expired), l => l.qty) }; }).map((r, k) => ({ ...r, k })).sort((a, b) => (b.nw - a.nw) || ((b.q > 0) - (a.q > 0)) || a.k - b.k); // just received first, then what we have, then the rest
     const cols = [{ t: 'الكود', f: r => `<span class="mono">${esc(r.i.code)}</span>` }, { t: 'الصنف', f: r => esc(r.i.name) + (r.nw ? ' <span class="pill info">جديد</span>' : '') }, { t: 'النوع', f: r => E.CAT_NAME[r.i.cat] }, { t: 'الرصيد', n: 1, f: r => `<b>${qtyf(r.q, r.i.unit)}</b>` }, { t: 'الحد الأدنى', n: 1, f: r => r.i.minQty ? qtyf(r.i.minQty, r.i.unit) : '—' },
-      { t: 'الحالة', f: r => !r.i.minQty ? '' : r.q === 0 ? '<span class="pill bad">خلص</span>' : r.q < r.i.minQty ? '<span class="pill warn">قرب يخلص</span>' : '<span class="pill ok">كويس</span>' }];
+      { t: 'الحالة', f: r => (r.dead ? `<span class="pill bad">منتهي ${qtyf(r.dead, r.i.unit)}</span> ` : '') + (!r.i.minQty ? '' : r.q - r.dead <= 0 ? '<span class="pill bad">خلص</span>' : r.q - r.dead < r.i.minQty ? '<span class="pill warn">قرب يخلص</span>' : '<span class="pill ok">كويس</span>') }];
     if (cost) cols.push({ t: 'القيمة', n: 1, f: r => fm(r.v) }, { t: 'سعر البيع', n: 1, f: r => r.i.priceRetail ? fm(r.i.priceRetail) : '—' }, { t: 'متوسط التكلفة', n: 1, f: r => r.q ? fm(E.mulDiv(r.v, r.i.unit === 'kg' ? 1000 : 1, r.q)) + (r.i.unit === 'kg' ? ' /كجم' : ' /قطعة') : '—' });
     const tot = cost ? `<tr class="tot"><td colspan="${cols.length - 3}">الإجمالي</td><td class="n">${fm(sumBy(rows, r => r.v))}</td><td></td><td></td></tr>` : '';
     bar = catSel + whSel + searchBox('sq', 'ابحث بالاسم أو الكود');
     body = table('st-i', cols, rows, { foot: tot });
   } else if (tb.cur === 'lots') {
-    const rows = s.lots.filter(l => l.qty > 0 && (!cat || l.cat === cat) && (!wh || l.wh === wh) && match('sq', l.code, E.item(l.itemId).name)).sort((a, b) => (isNew(b) - isNew(a)) || (isNew(a) ? b.n - a.n : (a.expDate < b.expDate ? -1 : 1))); // what just came in first, then the nearest expiry
+    const rows = (onlyDead ? dead : s.lots).filter(l => l.qty > 0 && (!cat || l.cat === cat) && (!wh || l.wh === wh) && match('sq', l.code, E.item(l.itemId).name)).sort((a, b) => (isNew(b) - isNew(a)) || (isNew(a) ? b.n - a.n : (a.expDate < b.expDate ? -1 : 1))); // what just came in first, then the nearest expiry
     const cols = [{ t: 'الدفعة', f: l => `<span class="mono">${esc(l.code)}</span>${isNew(l) ? ' <span class="pill info">جديد</span>' : ''}` }, { t: 'الصنف', f: l => esc(E.item(l.itemId).name) + (l.packSize ? ` <span class="pill mut">${packName(l.packSize)}</span>` : '') }, { t: 'المكان', f: l => esc(E.whName(l.wh)) },
       { t: 'الرصيد', n: 1, f: l => `<b>${qtyf(l.qty, E.item(l.itemId).unit)}</b>${l.packSize ? ` <small>(${l.qty / l.packSize} عبوة)</small>` : ''}` }, { t: 'إنتاج', f: l => df(l.prodDate) }, { t: 'دخول', f: l => df(l.inDate) }, { t: 'صلاحية', f: l => `${df(l.expDate)} ${expPill(l.expDate)}` },
       { t: 'المصدر', f: l => `<span class="mono">${esc(l.src.no)}</span>` }];
@@ -803,14 +805,14 @@ PAGES.stock = () => {
     body = `<div class="fridges">${E.warehouses().map(w => {
       const ls = s.lots.filter(l => l.wh === w.id && l.qty > 0);
       const by = {};
-      ls.forEach(l => { const k = l.itemId; const r = by[k] || (by[k] = { it: E.item(k), q: 0, v: 0, lots: 0, batches: new Set(), soon: 0, packs: {} }); r.q += l.qty; r.v += l.value; r.lots++; if (l.src.type === 'batch') r.batches.add(l.src.no); if (E.daysBetween(t0, l.expDate) <= (l.cat === 'product' ? 14 : 3)) r.soon++; if (l.packSize) r.packs[l.packSize] = (r.packs[l.packSize] || 0) + l.qty / l.packSize; });
+      ls.forEach(l => { const k = l.itemId; const r = by[k] || (by[k] = { it: E.item(k), q: 0, v: 0, lots: 0, batches: new Set(), soon: 0, dead: 0, packs: {} }); r.q += l.qty; r.v += l.value; r.lots++; if (l.src.type === 'batch') r.batches.add(l.src.no); if (U.expired(l)) r.dead++; else if (E.daysBetween(t0, l.expDate) <= (l.cat === 'product' ? 14 : 3)) r.soon++; if (l.packSize) r.packs[l.packSize] = (r.packs[l.packSize] || 0) + l.qty / l.packSize; });
       const rows = Object.values(by).sort((x, y) => y.q - x.q);
-      const kgTot = sumBy(rows.filter(r => r.it.unit === 'kg'), r => r.q), vTot = sumBy(rows, r => r.v), soon = sumBy(rows, r => r.soon);
+      const kgTot = sumBy(rows.filter(r => r.it.unit === 'kg'), r => r.q), vTot = sumBy(rows, r => r.v), soon = sumBy(rows, r => r.soon), over = sumBy(rows, r => r.dead);
       return `<section class="card fridge f-${w.use}"><div class="hd"><span class="fr-ic">${ic(USE_ICON[w.use] || 'box')}</span><div><h3>${esc(w.name)}</h3><span class="sub">${E.WH_USE[w.use]}</span></div>
         <div class="tools">${canEditWh ? `<button class="btn sm" data-act="wh-edit" data-arg="${w.id}">تعديل</button>` : ''}</div></div>
-        <div class="bd"><div class="fr-stats"><div><small>الوزن</small><b>${kgf(kgTot)} كجم</b></div><div><small>أصناف</small><b>${rows.length}</b></div><div><small>دفعات</small><b>${ls.length}</b></div>${cost ? `<div><small>القيمة</small><b>${fm0(vTot)} ج</b></div>` : ''}${soon ? `<div class="warn"><small>صلاحية قريبة</small><b>${soon}</b></div>` : ''}</div>
+        <div class="bd"><div class="fr-stats"><div><small>الوزن</small><b>${kgf(kgTot)} كجم</b></div><div><small>أصناف</small><b>${rows.length}</b></div><div><small>دفعات</small><b>${ls.length}</b></div>${cost ? `<div><small>القيمة</small><b>${fm0(vTot)} ج</b></div>` : ''}${soon ? `<div class="warn"><small>صلاحية قريبة</small><b>${soon}</b></div>` : ''}${over ? `<div class="warn"><small>منتهية الصلاحية</small><b>${over}</b></div>` : ''}</div>
         ${rows.length ? `<div class="tw"><table class="t"><thead><tr><th>الصنف</th><th class="n">الكمية</th>${w.use === 'fg' ? '<th>العبوات</th><th>من تشغيلات</th>' : '<th class="n">دفعات</th>'}${cost ? '<th class="n">القيمة</th>' : ''}</tr></thead><tbody>
-          ${rows.map(r => `<tr><td><b>${esc(r.it.name)}</b>${r.soon ? ' <span class="pill warn">صلاحية قريبة</span>' : ''}</td><td class="n">${qtyf(r.q, r.it.unit)}</td>${w.use === 'fg' ? `<td>${Object.entries(r.packs).map(([z, n]) => `<span class="pill mut">${packName(+z)} × ${n}</span>`).join(' ')}</td><td>${[...r.batches].slice(-4).map(no => `<span class="mono">${esc(no)}</span>`).join('، ')}${r.batches.size > 4 ? ` +${r.batches.size - 4}` : ''}</td>` : `<td class="n">${r.lots}</td>`}${cost ? `<td class="n">${fm(r.v)}</td>` : ''}</tr>`).join('')}
+          ${rows.map(r => `<tr><td><b>${esc(r.it.name)}</b>${r.dead ? ' <span class="pill bad">منتهية</span>' : ''}${r.soon ? ' <span class="pill warn">صلاحية قريبة</span>' : ''}</td><td class="n">${qtyf(r.q, r.it.unit)}</td>${w.use === 'fg' ? `<td>${Object.entries(r.packs).map(([z, n]) => `<span class="pill mut">${packName(+z)} × ${n}</span>`).join(' ')}</td><td>${[...r.batches].slice(-4).map(no => `<span class="mono">${esc(no)}</span>`).join('، ')}${r.batches.size > 4 ? ` +${r.batches.size - 4}` : ''}</td>` : `<td class="n">${r.lots}</td>`}${cost ? `<td class="n">${fm(r.v)}</td>` : ''}</tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">فاضية</div>'}</div></section>`;
     }).join('')}</div>`;
   } else if (tb.cur === 'tr') {
@@ -820,10 +822,13 @@ PAGES.stock = () => {
     body = table('st-w', [{ t: 'الرقم', f: w => `<span class="mono">${esc(w.no)}</span>` }, { t: 'التاريخ', f: w => df(w.date) }, { t: 'الصنف', f: w => esc(E.item(w.itemId).name) }, { t: 'الدفعة', f: w => `<span class="mono">${esc(w.lotCode)}</span>` }, { t: 'الكمية', n: 1, f: w => qtyf(w.qty, E.item(w.itemId).unit) }, ...(cost ? [{ t: 'القيمة', n: 1, f: w => fm(w.value) }] : []), { t: 'السبب', f: w => esc(w.reason) }, { t: 'بواسطة', f: w => esc(E.userName(w.by)) }], rows,
       { foot: cost ? `<tr class="tot"><td colspan="5">الإجمالي</td><td class="n">${fm(sumBy(rows, w => w.value))}</td><td colspan="2"></td></tr>` : '' });
   }
-  page('المخزون والدفعات', `<div class="bar">${tb.html}</div><div class="bar">${bar}</div>${tb.cur === 'wh' ? body : `<div class="card"><div class="bd">${body}</div></div>`}`);
+  const deadNote = dead.length && ['wh', 'items', 'lots'].includes(tb.cur) ? `<div class="note bad" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span style="flex:1 1 220px"><b>${dead.length}</b> دفعة منتهية الصلاحية: مش بتتباع ولا بتدخل تصنيع، بس محسوبة في الرصيد لحد ما تتعدم.</span>${tb.cur === 'lots' && onlyDead ? '<button class="btn sm" data-act="stock-all">اعرض كل الدفعات</button>' : `<button class="btn sm" data-act="stock-exp">${canWO ? 'اعرضها واعدمها' : 'اعرضها'}</button>`}</div>` : '';
+  page('المخزون والدفعات', `<div class="bar">${tb.html}</div>${deadNote}<div class="bar">${bar}</div>${tb.cur === 'wh' ? body : `<div class="card"><div class="bd">${body}</div></div>`}`);
   const c1 = document.getElementById('s-cat'); if (c1) c1.onchange = e => { U.FILTER.scat = e.target.value; U.render(); };
   const c2 = document.getElementById('s-wh'); if (c2) c2.onchange = e => { U.FILTER.swh = e.target.value; U.render(); };
 };
+ACTS['stock-exp'] = () => { U.TAB.st = 'lots'; Object.assign(U.FILTER, { sexp: 1, scat: '', swh: '', sq: '' }); U.go('stock'); };
+ACTS['stock-all'] = () => { U.FILTER.sexp = 0; U.render(); };
 ACTS['wh-edit'] = id => {
   const w = id ? E.warehouses().find(x => x.id === id) : { name: '', use: 'fg' };
   modal(id ? 'تعديل ' + esc(w.name) : 'تلاجة أو فريزر جديد', `<div class="fgrid"><label class="fld"><span>الاسم</span><input class="f" id="wh-n" value="${esc(w.name)}" placeholder="مثلًا: فريزر ٣"></label>
@@ -867,10 +872,11 @@ ACTS['wo-new'] = id => { const l = S().lots.find(x => x.id === id), it = E.item(
   { saveText: 'تسجيل الإعدام', save: async () => { await E.writeOff({ date: val('wo-d'), lotId: id, qty: it.unit === 'kg' ? toG(val('wo-q')) : toI(val('wo-q')), reason: val('wo-r') }); toast('اتسجل الإعدام', 'ok'); } }); };
 
 /* ========== PURCHASES ========== */
+const k4 = L => `<div class="kpis no-print${L.length === 3 ? ' k3' : ''}">${L.map(([l, v, t], i) => `<div class="kpi${i ? '' : ' main'}"><small>${l}</small><b>${v}</b>${t ? `<span class="t">${t}</span>` : ''}</div>`).join('')}</div>`; // the number cards on top of a page
 PAGES.purchases = () => {
-  const s = S();
-  const rows = s.docs.purchases.filter(p => match('pq', p.no, p.ref, E.partner(p.supplierId).name)).slice().reverse();
-  page('الاستلام والمشتريات', `<div class="bar">${searchBox('pq', 'ابحث برقم الفاتورة أو المورد')}<span class="grow"></span>${['owner', 'storekeeper'].includes(U.role()) ? `<button class="btn p" data-act="po-new">${ic('plus')} استلام بضاعة</button>` : ''}</div>
+  const s = S(), pm = s.docs.purchases.filter(p => p.date >= E.monthStart(E.today())), pt = sumBy(pm, p => p.total);
+  const rows = s.docs.purchases.filter(p => match('poq', p.no, p.ref, E.partner(p.supplierId).name)).slice().reverse();
+  page('الاستلام والمشتريات', `${k4([['مشتريات الشهر', money(pt), 'كل الموردين'], ['فواتير الشهر', pm.length], ['متوسط الفاتورة', money(pm.length ? pt / pm.length : 0)], ['آخر استلام', s.docs.purchases.length ? df(s.docs.purchases[s.docs.purchases.length - 1].date) : '—']])}<div class="bar">${searchBox('poq', 'ابحث برقم الفاتورة أو المورد')}<span class="grow"></span>${['owner', 'storekeeper'].includes(U.role()) ? `<button class="btn p" data-act="po-new">${ic('plus')} استلام بضاعة</button>` : ''}</div>
     <div class="card"><div class="bd">${table('po', [{ t: 'الرقم', f: p => `<b class="mono">${esc(p.no)}</b>` }, { t: 'التاريخ', f: p => df(p.date) }, { t: 'المورد', f: p => esc(E.partner(p.supplierId).name) }, { t: 'فاتورة المورد', f: p => `<span class="mono">${esc(p.ref)}</span>` },
       { t: 'الأصناف', f: p => p.lines.map(l => esc(E.item(l.itemId).name)).join('، ') }, { t: 'الإجمالي', n: 1, f: p => `<b>${fm(p.total)}</b>` }], rows, { onRow: p => 'purchase/' + p.id })}</div></div>`);
 };
@@ -915,11 +921,12 @@ ACTS['po-new'] = () => {
     <div class="crumb">كل صنف بياخد دفعة بباركود ويدخل <b>مخزن الاستلام</b>. القيد: المخزون مدين، والمورد دائن بالإجمالي.</div>`,
   { wide: true, saveText: 'تسجيل الاستلام', save: async () => {
     readPo();
-    const lines = PO.lines.filter(l => l.itemId && l.qty).map(l => { const it = E.item(l.itemId); return { itemId: it.id, qty: it.unit === 'kg' ? toG(l.qty) : toI(l.qty), unitCost: toP(l.cost), prodDate: l.prod, expDate: l.exp }; });
+    const miss = PO.lines.find(l => !(parseFloat(l.qty) > 0)); if (miss) throw new Error(`اكتب كمية "${E.item(miss.itemId).name}" أو شيل السطر`); // never save a delivery without a line they picked
+    const lines = PO.lines.map(l => { const it = E.item(l.itemId); return { itemId: it.id, qty: it.unit === 'kg' ? toG(l.qty) : toI(l.qty), unitCost: toP(l.cost), prodDate: l.prod, expDate: l.exp }; });
     if (!lines.length) throw new Error('اختار صنف واحد على الأقل واكتب الكمية');
     const d = await E.purchase({ date: val('po-d'), supplierId: PO.sup, ref: val('po-r'), lines }); toast(`اتسجل ${d.no}`, 'ok'); setTimeout(() => U.go('purchase', d.id));
   } });
-  document.getElementById('po-s').onchange = e => { readPo(); PO.sup = e.target.value; PO.lines = []; drawPo(); };
+  document.getElementById('po-s').onchange = e => { readPo(); PO.sup = e.target.value; const own = supItems(), n = PO.lines.length; PO.lines = PO.lines.filter(l => own.some(i => i.id === l.itemId)); drawPo(); if (PO.lines.length < n) toast('اتشالت الأصناف اللي المورد ده مش بيورّدها'); };
   drawPo();
 };
 function supItems() { const sp = E.partner(PO.sup); const all = S().items.filter(i => !['product', 'byproduct'].includes(i.cat)); return sp.items && sp.items.length ? all.filter(i => sp.items.includes(i.id)) : all; }
@@ -927,7 +934,7 @@ function readPo() { document.querySelectorAll('#po-lines tr').forEach((tr, k) =>
 function drawPo() {
   const sp = E.partner(PO.sup), items = supItems();
   const last = id => { const p = S().docs.purchases.slice().reverse().find(x => x.supplierId === PO.sup && x.lines.some(l => l.itemId === id)); return p ? p.lines.find(l => l.itemId === id).unitCost : null; };
-  document.getElementById('po-items').innerHTML = `<div class="bar" style="gap:6px"><span class="crumb" style="font-weight:800">أصناف ${esc(sp.name)}:</span>${items.length > 6 ? `<input class="f" id="po-q" type="search" placeholder="ابحث في الأصناف" value="${esc(PO.q)}" aria-label="ابحث في أصناف المورد" style="width:180px;height:34px">` : ''}${items.map(i => `<button class="btn sm ${PO.lines.some(l => l.itemId === i.id) ? 'p' : ''}" data-act="po-pick" data-arg="${i.id}" data-name="${esc(i.name)}" ${PO.q.trim() && !i.name.includes(PO.q.trim()) ? 'hidden' : ''}>${esc(i.name)}</button>`).join('')}${U.isOwner() ? `<button class="btn sm" data-act="po-newform" style="border-style:dashed">${ic('plus')} صنف جديد</button>` : ''}</div>
+  document.getElementById('po-items').innerHTML = `<div class="bar" style="gap:6px"><span class="crumb" style="font-weight:800">أصناف ${esc(sp.name)}:</span>${items.length > 6 ? `<input class="f" id="po-q" type="search" placeholder="ابحث في الأصناف" value="${esc(PO.q)}" aria-label="ابحث في أصناف المورد" style="width:180px;height:34px">` : ''}${items.map(i => `<button class="btn sm ${PO.lines.some(l => l.itemId === i.id) ? 'p' : ''}" data-act="po-pick" data-arg="${i.id}" data-name="${esc(i.name)}" ${U.hit(PO.q, i.name) ? '' : 'hidden'}>${esc(i.name)}</button>`).join('')}${U.isOwner() ? `<button class="btn sm" data-act="po-newform" style="border-style:dashed">${ic('plus')} صنف جديد</button>` : ''}</div>
     ${PO.newOpen ? `<div class="po-new" style="margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:12px"><div class="fgrid"><label class="fld"><span>اسم الصنف الجديد</span><input class="f" id="po-ni-n" placeholder="مثلًا: كتف ضاني"></label>
       <label class="fld"><span>النوع</span><select class="f" id="po-ni-c"><option value="meat">لحوم وقطعيات (بالكيلو)</option><option value="carcass">لحوم بالعضم (بالكيلو)</option><option value="spice">توابل وإضافات (بالكيلو)</option><option value="pack">مواد تعبئة ومستلزمات (بالقطعة)</option></select></label>
       <label class="fld"><span>القسم (اختياري)</span><input class="f" id="po-ni-s" placeholder="مثلًا: برازيلى"></label></div>
@@ -940,7 +947,7 @@ function drawPo() {
       <td class="n" data-l="القيمة"><b class="pl-v">${fm(v)}</b></td><td><button class="btn sm dan" data-act="po-del" data-arg="${k}" aria-label="شيل السطر">✕</button></td></tr>`; }).join('') || `<tr><td colspan="7"><div class="empty">دوس على الأصناف اللي فوق عشان تضيفها للفاتورة</div></td></tr>`;
   document.querySelectorAll('#po-lines input').forEach(el => { el.oninput = poTotals; });
   const pq = document.getElementById('po-q');
-  if (pq) pq.oninput = e => { PO.q = e.target.value; const q = PO.q.trim(); document.querySelectorAll('#po-items [data-act="po-pick"]').forEach(b => { b.hidden = !!q && !b.dataset.name.includes(q); }); };
+  if (pq) pq.oninput = e => { PO.q = e.target.value; document.querySelectorAll('#po-items [data-act="po-pick"]').forEach(b => { b.hidden = !U.hit(PO.q, b.dataset.name); }); };
   poTotals();
 }
 function poTotals() {
@@ -971,7 +978,8 @@ ACTS['po-del'] = k => { readPo(); PO.lines.splice(+k, 1); drawPo(); };
 PAGES.suppliers = () => {
   const s = S(), ms = E.monthStart(E.today());
   const rows = s.partners.filter(p => p.type === 'supplier' && match('sp', p.name, p.phone, (p.items || []).map(i => E.item(i).name).join(' ')));
-  page('الموردين', `<div class="bar">${searchBox('sp', 'ابحث بالاسم أو الصنف')}<span class="grow"></span>${['owner', 'storekeeper', 'accountant'].includes(U.role()) ? `<button class="btn p" data-act="partner-new" data-arg="supplier">${ic('plus')} مورد جديد</button>` : ''}</div>
+  const sup = s.partners.filter(p => p.type === 'supplier'), owed = sup.map(p => E.partnerBalance(p.id)).filter(v => v > 0);
+  page('الموردين', `${k4([['مستحق للموردين', money(sumBy(owed, v => v)), 'كل الموردين'], ['مشتريات الشهر', money(sumBy(s.docs.purchases.filter(x => x.date >= ms), x => x.total))], ['عدد الموردين', sup.length], ['موردين ليهم فلوس', owed.length]])}<div class="bar">${searchBox('sp', 'ابحث بالاسم أو الصنف')}<span class="grow"></span>${['owner', 'storekeeper', 'accountant'].includes(U.role()) ? `<button class="btn p" data-act="partner-new" data-arg="supplier">${ic('plus')} مورد جديد</button>` : ''}</div>
     <div class="card"><div class="bd">${table('sp', [{ t: 'المورد', f: p => `<b>${esc(p.name)}</b>` }, { t: 'بيورّد', f: p => (p.items || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${p.items.slice(0, 4).map(i => `<span class="pill mut">${esc(E.item(i).name)}</span>`).join('')}${p.items.length > 4 ? `<span class="pill mut">+${p.items.length - 4}</span>` : ''}</div>` : '<span class="pill warn">مش متحدد</span>' }, { t: 'التليفون', f: p => `<span class="mono">${esc(p.phone)}</span>` },
       { t: 'مشتريات الشهر', n: 1, f: p => fm(sumBy(s.docs.purchases.filter(x => x.supplierId === p.id && x.date >= ms), x => x.total)) }, { t: 'إجمالي المشتريات', n: 1, f: p => fm(E.partnerTotals(p.id).billed) }, { t: 'اتدفع له', n: 1, f: p => fm(E.partnerTotals(p.id).settled) }, { t: 'المستحق له', n: 1, f: p => `<b>${fm(E.partnerBalance(p.id))}</b>` }], rows, { onRow: p => 'supplier/' + p.id, empty: 'لسه مفيش موردين. دوس "مورد جديد" وحدد أصنافه.' })}</div></div>`);
 };
@@ -987,5 +995,5 @@ PAGES.supplier = id => {
 };
 ACTS['po-from'] = id => { PO.sup = id; ACTS['po-new'](); PO.sup = id; };
 
-U.sumBy = sumBy;
+U.sumBy = sumBy; U.k4 = k4;
 })();

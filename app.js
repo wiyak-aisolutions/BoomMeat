@@ -72,7 +72,7 @@ function trNode(root) {
 }
 function applyLang() {
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
-  document.title = LANG === 'en' ? 'Boom Meat · Operations' : 'بوم ميت · لوحة التشغيل';
+  document.title = LANG === 'en' ? 'Boom Meat · Operations' : 'بوم ميت · Dashboard';
 }
 new MutationObserver(muts => { if (LANG !== 'en') return; for (const m of muts) { if (m.type === 'characterData') trNode(m.target); else m.addedNodes.forEach(trNode); } })
   .observe(document.documentElement, { childList: true, subtree: true, characterData: true });
@@ -160,11 +160,12 @@ function canSee(id, def) { // a person's own list (if the owner set one) wins ov
   return rolesFor(id, def).includes(role());
 }
 function allowed(page) { const base = DETAIL_PARENT[page] || page; const a = ACCESS[base]; return a && canSee(base, a.roles); }
+const sees = id => !!ACCESS[id] && canSee(id, ACCESS[id].roles);
 function homeFor() { return ['worker', 'packer'].includes(role()) ? 'worker' : 'home'; }
 
 /* ---------- router ---------- */
 let route = { page: 'home', id: null }, lastKey = '';
-function parse() { const h = decodeURIComponent(location.hash.replace(/^#/, '')); const [page, id] = h.split('/'); return { page: page || homeFor(), id: id || null }; }
+function parse() { let h = location.hash.replace(/^#/, ''); try { h = decodeURIComponent(h); } catch (e) { h = ''; } /* a broken link opens the first screen */ const [page, id] = h.split('/'); return { page: page || homeFor(), id: id || null }; }
 function go(page, id) { const h = '#' + page + (id ? '/' + id : ''); if (location.hash === h) render(); else location.hash = h; }
 let leaveT = 0;
 window.addEventListener('hashchange', () => {
@@ -188,7 +189,7 @@ function renderSide() {
     const vis = items.filter(([id, , , roles]) => canSee(id, roles));
     if (!vis.length) continue;
     if (g) h += `<div class="nav-g">${g}</div>`;
-    for (const [id, t, icon] of vis) h += `<button class="nav ${cur === id ? 'on' : ''}" data-go="${id}">${ic(icon)}<span>${t}</span>${badge[id] ? `<span class="b">${badge[id]}</span>` : ''}${id === 'batches' && pend && isOwner() ? `<span class="b" style="background:#fff;color:var(--red);margin-inline-start:4px" title="طلبات تصحيح مستنية موافقة">${pend}</span>` : ''}</button>`;
+    for (const [id, t, icon] of vis) h += `<button class="nav ${cur === id ? 'on' : ''}" data-go="${id}"${cur === id ? ' aria-current="page"' : ''}>${ic(icon)}<span>${t}</span>${badge[id] ? `<span class="b">${badge[id]}</span>` : ''}${id === 'batches' && pend && isOwner() ? `<span class="b" style="background:#fff;color:var(--red);margin-inline-start:4px" title="طلبات تصحيح مستنية موافقة">${pend}</span>` : ''}</button>`;
   }
   h += `</nav>`;
   const u = E.me();
@@ -266,7 +267,7 @@ function render() {
   document.getElementById('app').classList.remove('nav-open');
   renderSide(); renderBnav();
   try { PAGES[route.page](route.id); addExcelButton(); try { stackTables(); } catch (e) { console.error(e); } }
-  catch (e) { console.error(e); content().innerHTML = `<div class="note bad">حصل خطأ في عرض الصفحة: ${esc(e.message)}</div>`; }
+  catch (e) { console.error(e); content().innerHTML = '<div class="note bad">حصل خطأ في عرض الصفحة. <button class="btn sm" data-act="refresh">جرّب تاني</button></div>'; }
   const key = route.page + '/' + (route.id || '');
   if (key !== lastKey) { window.scrollTo({ top: 0 }); enterPage(); }
   feelAfterRender(key === lastKey);
@@ -326,9 +327,10 @@ function sheetName(raw, used) {
   let k = 2, base = n; while (used.has(n)) n = `${base.slice(0, 25)} ${k++}`; used.add(n); return n;
 }
 async function exportExcel() {
+  let saved = null;
   try {
     const X = await loadXLSX();
-    const saved = { ...LIMIT }; Object.keys(LIMIT).forEach(k => { LIMIT[k] = 1e9; }); XLSX_ALL = true;
+    saved = { ...LIMIT }; Object.keys(LIMIT).forEach(k => { LIMIT[k] = 1e9; }); XLSX_ALL = true;
     PAGES[route.page](route.id); // re-draw with every row
     const wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: LANG !== 'en' }] };
     const used = new Set(); const title = (document.querySelector('#top h1') || {}).innerText || route.page;
@@ -343,11 +345,11 @@ async function exportExcel() {
         X.utils.book_append_sheet(wb, ws, sheetName(h ? h.innerText : title, used));
       });
     }
-    Object.keys(LIMIT).forEach(k => delete LIMIT[k]); Object.assign(LIMIT, saved); XLSX_ALL = false; render();
     if (!wb.SheetNames.length) { toast('مفيش بيانات تتنزل', 'bad'); return; }
     X.writeFile(wb, `boom-meat-${route.page}${route.id ? '-' + route.id : ''}-${E.today()}.xlsx`);
     toast('نزل ملف Excel ✓', 'ok');
-  } catch (err) { XLSX_ALL = false; toast(err.message, 'bad'); }
+  } catch (err) { toast(safeMsg(err.message, 'ملف Excel متعملش، جرّب تاني'), 'bad'); }
+  finally { if (saved) { Object.keys(LIMIT).forEach(k => delete LIMIT[k]); Object.assign(LIMIT, saved); XLSX_ALL = false; render(); } } // back to the short lists, also after a failure
 }
 let XLSX_ALL = false;
 
@@ -371,7 +373,7 @@ ACTS.me = () => {
       <div style="display:flex;flex-direction:column;gap:8px"><button type="button" class="btn" data-act="me-pick">${ic('plus')} اختار صورة</button><input id="me-file" type="file" accept="image/*" hidden>
       <button class="btn dan sm" type="button" data-act="me-nopic">شيل الصورة</button></div></div>
     <label class="fld"><span>الاسم اللي بيظهر</span><input class="f" id="me-name" value="${esc(u.name)}" maxlength="40"></label>
-    <div class="kv"><div><span>اسم الدخول</span><b class="mono">${esc(u.username || '—')}</b></div><div><span>الصلاحية</span><b>${E.ROLES[u.role] ? E.ROLES[u.role].name : '—'}</b></div></div>`,
+    <div class="kv"><div><span>اسم الدخول</span><b class="mono">${esc(u.username || '—')}</b></div><div><span>الدور</span><b>${E.ROLES[u.role] ? E.ROLES[u.role].name : '—'}</b></div></div>`,
   { foot: LIVE ? `<button class="btn dan" data-act="logout" style="margin-inline-end:auto">${ic('logout')} تسجيل الخروج</button>` : '', saveText: 'حفظ', save: async () => { await E.updateSelf({ name: val('me-name'), avatar: pic }); toast('اتحفظ', 'ok'); } });
   const show = () => { document.getElementById('me-pic').innerHTML = pic ? `<img src="${esc(pic)}" alt="">` : `<span>${esc(initials(val('me-name')))}</span>`; };
   ACTS['me-nopic'] = () => { pic = ''; show(); };
@@ -414,11 +416,11 @@ function chime() {
 function notifyNew(unread) {
   if (LAST_UNREAD !== null && unread > LAST_UNREAD) chime();
   LAST_UNREAD = unread;
-  document.title = (unread ? `(${unread}) ` : '') + (LANG === 'en' ? 'Boom Meat · Operations' : 'بوم ميت · لوحة التشغيل');
+  document.title = (unread ? `(${unread}) ` : '') + (LANG === 'en' ? 'Boom Meat · Operations' : 'بوم ميت · Dashboard');
 }
 ACTS.sound = () => { try { localStorage.setItem('boom-sound', soundOn() ? 'off' : 'on'); } catch (_) { /* private mode */ } unlockAudio(); if (soundOn()) chime(); toast(soundOn() ? 'صوت التنبيهات شغال' : 'صوت التنبيهات اتقفل', 'ok'); const m = document.getElementById('acctmenu'); if (m) m.remove(); };
 // follow the phone's light/dark setting unless the user picked one
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => { let picked = null; try { picked = localStorage.getItem('boom-theme'); } catch (_) { /* */ } if (!picked) { document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light'); render(); } });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => { let picked = null; try { picked = localStorage.getItem('boom-theme'); } catch (_) { /* */ } if (!picked) { document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light'); document.querySelector('meta[name="theme-color"]').content = e.matches ? '#0E0D10' : '#F7F4F0'; render(); } });
 
 /* ---------- refresh ---------- */
 ACTS.refresh = async (_, el) => {
@@ -509,7 +511,7 @@ ACTS.theme = () => {
 };
 function setTheme() {
   const nx = isDark() ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', nx);
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = nx === 'dark' ? '#0F0C0B' : '#17110F';
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = nx === 'dark' ? '#0E0D10' : '#F7F4F0';
   try { localStorage.setItem('boom-theme', nx); } catch (e) { /* ignore */ }
   const top = document.getElementById('top'); if (top && top.innerHTML) render(); else { const b = document.querySelector('.lang-pill [data-act="theme"]'); if (b) b.innerHTML = ic(isDark() ? 'sun' : 'moon'); }
 };
@@ -522,9 +524,11 @@ function toast(msg, kind) {
   if (kind === 'ok') HAPTIC.ok(); else if (kind === 'bad') HAPTIC.bad();
   document.getElementById('toasts').appendChild(t); setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, kind === 'bad' ? 6000 : 3200);
 }
-let modalSave = null;
+let modalSave = null, modalTyped = false, modalFrom = null;
 function modal(title, body, { wide, save, saveText = 'حفظ', foot = '' } = {}) {
-  modalSave = save || null;
+  modalSave = save || null; modalTyped = false;
+  if (!document.querySelector('#modal-root .ov')) modalFrom = document.activeElement;
+  behind(true);
   document.getElementById('modal-root').innerHTML = `<div class="ov" data-act="ovclose"><div class="md ${wide ? 'w' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="mh"><h3>${title}</h3><button class="icon-btn" data-act="mclose" aria-label="إغلاق">${ic('x')}</button></div>
     <div class="mb" id="mb">${body}</div>
@@ -532,9 +536,13 @@ function modal(title, body, { wide, save, saveText = 'حفظ', foot = '' } = {})
   const first = document.querySelector('#mb input, #mb select'); if (first) first.focus();
   feelOpen();
 }
-function closeModal() { const root = document.getElementById('modal-root'); feelClose(root.querySelector('.ov'), closeModal.drag); root.innerHTML = ''; modalSave = null; }
+const behind = on => ['app', 'bnav'].forEach(id => { const el = document.getElementById(id); if (el) el.inert = on; }); // the page behind an open window takes no keyboard focus
+function closeModal() { const root = document.getElementById('modal-root'); feelClose(root.querySelector('.ov'), closeModal.drag); root.innerHTML = ''; modalSave = null; behind(false); if (modalFrom && modalFrom.isConnected && modalFrom !== document.body) modalFrom.focus({ preventScroll: true }); modalFrom = null; }
+// a tap outside, Esc or a drag must not throw away what was typed: the first one warns, the next one closes (✕ and «إلغاء» close at once)
+function keepTyped() { if (!modalSave || !modalTyped) return false; modalTyped = false; toast('اللي كتبته لسه متحفظش. لو عايز تقفل من غير حفظ، اقفل تاني', 'bad'); return true; }
+document.addEventListener('input', e => { if (e.isTrusted && e.target.closest && e.target.closest('#mb')) modalTyped = true; });
 ACTS.mclose = closeModal;
-ACTS.ovclose = (_, el, e) => { if (e.target === el) closeModal(); };
+ACTS.ovclose = (_, el, e) => { if (e.target === el && !keepTyped()) closeModal(); };
 /* put the error under the field it belongs to (and keep the summary next to the save button) */
 const ERR_FIELDS = [
   [/الكمية|كمية|العدد|عدد|الناتج|الحد/, ['pl-q', 'qty', 'كمية', 'الكمية', 'عدد', 'العبوات', 'الناتج', 'حد']],
@@ -574,11 +582,16 @@ ACTS.msave = async (_, btn) => {
   btn.disabled = true; document.getElementById('merr').textContent = '';
   const mb = document.getElementById('mb'); if (mb) clearFieldErrors(mb);
   try { const ok = await modalSave(); if (ok !== false) { HAPTIC.ok(); closeModal(); afterChange(); } }
-  catch (err) { HAPTIC.bad(); const m = document.getElementById('merr'); if (m) m.textContent = err.message; if (mb && document.body.contains(mb)) pinError(mb, err.message); }
+  catch (err) { HAPTIC.bad(); const t = safeMsg(err.message), m = document.getElementById('merr'); if (m) m.textContent = t; if (mb && document.body.contains(mb)) pinError(mb, t); }
   finally { if (document.body.contains(btn)) btn.disabled = false; }
 };
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.ov')) closeModal(); });
-async function run(fn, okMsg) { try { const r = await fn(); afterChange(); if (okMsg) toast(okMsg, 'ok'); return r; } catch (err) { toast(err.message, 'bad'); return null; } }
+document.addEventListener('keydown', e => {
+  const ov = document.querySelector('#modal-root .ov');
+  if (e.key === 'Escape' && ov) { if (!keepTyped()) closeModal(); return; }
+  // rows and cards that open something on a click open with Enter or Space too
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[tabindex="0"][data-go],[tabindex="0"][data-act]') && !e.target.matches('button,a')) { e.preventDefault(); e.target.click(); }
+});
+async function run(fn, okMsg) { try { const r = await fn(); afterChange(); if (okMsg) toast(okMsg, 'ok'); return r; } catch (err) { toast(safeMsg(err.message), 'bad'); return null; } }
 function afterChange() { if (!LIVE) flushTelegram(); render(); }
 const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
 
@@ -603,7 +616,7 @@ async function flushTelegram() {
 }
 async function testTelegram(token, chat) {
   const r = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text: '✅ بوم ميت: تنبيهات السيستم اتوصلت بتليجرام' }) });
-  const j = await r.json(); if (!j.ok) throw new Error(j.description || 'فشل الإرسال'); return true;
+  const j = await r.json(); if (!j.ok) throw new Error(safeMsg(j.description, 'الرسالة متبعتتش، راجع التوكن ورقم المحادثة')); return true;
 }
 const TG = { sent: ['ok', 'اتبعت تليجرام'], pending: ['warn', 'في الطريق'], failed: ['bad', 'فشل الإرسال'], noconfig: ['mut', 'تليجرام مش متوصل'], off: ['mut', 'تليجرام متوقف'], demo: ['mut', 'بيانات تجريبية'], test: ['mut', 'تجربة (مش بيتبعت)'] };
 
@@ -693,7 +706,7 @@ function table(key, cols, rows, { onRow, empty = 'مفيش بيانات', foot }
   const th = cols.map(c => `<th class="${cls(c)}">${c.t}</th>`).join('');
   // on phones a list of 4+ columns shows each row as a small card; data-l carries the column name for that
   const lbl = c => esc(String(c.t).replace(/<[^>]*>/g, '').trim());
-  const tb = shown.map(r => `<tr class="${onRow ? 'click' : ''} ${r._cls || ''}" ${onRow ? `data-go="${esc(onRow(r))}"` : ''}>${cols.map(c => { const v = c.f(r); const nil = !/</.test(String(v)) && /^\s*(—|-)?\s*$/.test(String(v ?? '')); return `<td class="${cls(c)}${nil ? ' nil' : ''}" data-l="${lbl(c)}">${v}</td>`; }).join('')}</tr>`).join('');
+  const tb = shown.map(r => `<tr class="${onRow ? 'click' : ''} ${r._cls || ''}" ${onRow ? `data-go="${esc(onRow(r))}" tabindex="0"` : ''}>${cols.map(c => { const v = c.f(r); const nil = !/</.test(String(v)) && /^\s*(—|-)?\s*$/.test(String(v ?? '')); return `<td class="${cls(c)}${nil ? ' nil' : ''}" data-l="${lbl(c)}">${v}</td>`; }).join('')}</tr>`).join('');
   return `<div class="tw${shown.length > 14 ? ' long' : ''}"><table class="t${cols.length >= 4 ? ' st' : ''}"><thead><tr>${th}</tr></thead><tbody>${tb || `<tr><td colspan="${cols.length}"><div class="empty">${empty}</div></td></tr>`}${foot || ''}</tbody></table></div>${rows.length > lim ? `<div class="more"><button class="btn sm" data-act="more" data-arg="${key}">عرض المزيد (${rows.length - lim} سطر)</button></div>` : ''}`;
 }
 ACTS.more = k => { LIMIT[k] = (LIMIT[k] || 60) + 100; render(); };
@@ -716,7 +729,8 @@ function stackTables() {
 
 /* ---------- shared bits ---------- */
 const statusPill = st => ({ open: '<span class="pill warn">جارية</span>', closed: '<span class="pill ok">مقفولة</span>', pending: '<span class="pill warn">مستني موافقة</span>', spice: '<span class="pill info">في التوابل</span>', packing: '<span class="pill info">في التقفيل</span>', cancelled: '<span class="pill bad">اتلغت</span>', approved: '<span class="pill ok">اتوافق عليه</span>', rejected: '<span class="pill bad">مرفوض</span>' })[st] || st;
-function expPill(exp) { const d = E.daysBetween(E.today(), exp); return d < 0 ? `<span class="pill bad">منتهية</span>` : d <= 3 ? `<span class="pill warn">${d} يوم</span>` : `<span class="pill mut">${d} يوم</span>`; }
+function expPill(exp) { const d = E.daysBetween(E.today(), exp); return d < 0 ? `<span class="pill bad">منتهية</span>` : d <= 3 ? `<span class="pill warn">${d ? d + ' يوم' : 'آخرها النهارده'}</span>` : `<span class="pill mut">${d} يوم</span>`; }
+const expired = l => l.qty > 0 && !!l.expDate && l.expDate < E.today(); // still in the store and in the balance, but the engine never sells it
 function itemOptions(filter, sel) { return S().items.filter(filter).map(i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.name)} · ${esc(i.code)}</option>`).join(''); }
 function partnerOptions(type, sel, filter = () => true) { return S().partners.filter(p => p.type === type && filter(p)).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join(''); }
 const methodOptions = (opts, sel) => opts.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${esc(E.methodName(m))}</option>`).join('');
@@ -747,7 +761,7 @@ function chatter(ref) {
 function periodBar(key, cur) {
   const t = E.today();
   const opts = [['month', 'الشهر ده'], ['last', 'الشهر اللي فات'], ['d30', 'آخر ٣٠ يوم'], ['all', 'من أول المدة']];
-  return `<div class="seg" role="tablist">${opts.map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="period" data-arg="${key}:${k}">${l}</button>`).join('')}</div>`;
+  return `<div class="seg">${opts.map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" data-act="period" data-arg="${key}:${k}">${l}</button>`).join('')}</div>`;
 }
 const PERIOD = {};
 function period(key, def = 'month') {
@@ -759,7 +773,7 @@ function period(key, def = 'month') {
 }
 ACTS.period = arg => { const [k, v] = arg.split(':'); PERIOD[k] = v; render(); };
 const TAB = {};
-function tabs(key, list, def) { const cur = TAB[key] || def || list[0][0]; return { cur, html: `<div class="seg">${list.map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="tab" data-arg="${key}:${k}">${l}</button>`).join('')}</div>` }; }
+function tabs(key, list, def) { const cur = TAB[key] || def || list[0][0]; return { cur, html: `<div class="seg">${list.map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" data-act="tab" data-arg="${key}:${k}">${l}</button>`).join('')}</div>` }; }
 ACTS.tab = arg => { const [k, v] = arg.split(':'); TAB[k] = v; render(); };
 const FILTER = {};
 document.addEventListener('input', e => {
@@ -768,7 +782,8 @@ document.addEventListener('input', e => {
   e.target._t = setTimeout(() => { render(); const el = document.querySelector(`[data-filter="${k}"]`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250);
 });
 const searchBox = (k, ph) => `<input class="f search" type="search" placeholder="${ph}" value="${esc(FILTER[k] || '')}" data-filter="${k}" aria-label="${ph}">`;
-const match = (k, ...fields) => { const q = (FILTER[k] || '').trim().toLowerCase(); return !q || fields.some(f => String(f || '').toLowerCase().includes(q)); };
+const hit = (q, ...fields) => { q = norm(q).trim(); return !q || fields.some(f => norm(f).includes(q)); }; // same letters rule as ⌘K: أ = ا، ة = ه، ى = ي
+const match = (k, ...fields) => hit(FILTER[k], ...fields);
 function barcode(code) {
   try { if (window.JsBarcode) { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); window.JsBarcode(svg, code, { format: 'CODE128', height: 46, displayValue: true, fontSize: 13, margin: 0, background: '#ffffff' }); return svg.outerHTML; } } catch (e) { /* fall through */ }
   return `<div class="mono" style="font-size:16px;letter-spacing:3px">${esc(code)}</div>`;
@@ -885,13 +900,14 @@ function requestForm() {
   f.onsubmit = async e => {
     e.preventDefault(); const btn = f.querySelector('button'); btn.disabled = true; clearFieldErrors(f); document.getElementById('rq-err').textContent = '';
     const body = { action: 'request', name: val('rq-name'), username: val('rq-username').trim().toLowerCase(), password: val('rq-password'), phone: val('rq-phone') };
+    const tl = timeLimit(25000);
     try {
-      const r = await fetch(`${CFG.url}/functions/v1/tg`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.anonKey }, body: JSON.stringify(body) });
+      const r = await fetch(`${CFG.url}/functions/v1/tg`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.anonKey }, body: JSON.stringify(body), signal: tl.signal });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { const el = j.field && document.getElementById('rq-' + j.field); if (el) { el.classList.add('invalid'); el.setAttribute('aria-invalid', 'true'); el.closest('label').insertAdjacentHTML('beforeend', `<div class="f-err" role="alert">${esc(safeMsg(j.error))}</div>`); el.focus(); el.addEventListener('input', () => clearFieldErrors(f), { once: true }); } else document.getElementById('rq-err').textContent = safeMsg(j.error, 'تعذر إرسال الطلب'); return; }
       f.innerHTML = `<div class="note ok" style="text-align:center"><b>اتعمل حسابك ✓</b><br>مستني موافقة المالك. أول ما يوافق تقدر تدخل باسم الدخول والباسورد اللي كتبتهم.</div><button type="button" class="btn p lg" style="justify-content:center" data-act="login-form">تسجيل الدخول</button>`;
-    } catch (err) { document.getElementById('rq-err').textContent = 'مفيش اتصال بالإنترنت'; }
-    finally { if (document.body.contains(btn)) btn.disabled = false; }
+    } catch (err) { document.getElementById('rq-err').textContent = tl.signal.aborted ? SLOW_NET : 'مفيش اتصال بالإنترنت'; }
+    finally { tl.done(); if (document.body.contains(btn)) btn.disabled = false; }
   };
   document.getElementById('rq-name').focus();
 }
@@ -901,7 +917,9 @@ async function bootLive() {
   SB = window.supabase.createClient(CFG.url, CFG.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await SB.auth.getSession();
   if (!session) return loginScreen();
-  const { data: prof } = await SB.from('profiles').select('*').eq('user_id', session.user.id).maybeSingle();
+  const retry = m => { document.getElementById('content').innerHTML = `<div class="note bad">${esc(m)} <button class="btn sm" onclick="location.reload()">جرّب تاني</button> <button class="btn sm" data-act="logout">تسجيل الخروج</button></div>`; };
+  const tl = timeLimit(20000), { data: prof, error: profErr } = await SB.from('profiles').select('*').eq('user_id', session.user.id).abortSignal(tl.signal).maybeSingle(); tl.done();
+  if (profErr) return retry('تعذر تحميل البيانات: ' + SLOW_NET); // a dropped connection is not a stopped account: stay signed in
   if (!prof || !prof.active) { await SB.auth.signOut(); return loginScreen('الحساب ده موقوف أو مش متسجل'); }
   PROFILE = prof;
   if (prof.role === 'pending') {
@@ -910,7 +928,7 @@ async function bootLive() {
       <button class="btn p lg" style="justify-content:center" onclick="location.reload()">تحديث</button><button class="btn" style="justify-content:center" data-act="logout">تسجيل الخروج</button></div></div>`;
     return;
   }
-  try { await loadState(); } catch (e) { document.getElementById('content').innerHTML = `<div class="note bad">${esc(e.message)}</div>`; return; }
+  try { await loadState(); } catch (e) { return retry(e.message); }
   liveWrap();
   await countRequests().catch(() => {});
   route = parse(); render();
@@ -957,7 +975,7 @@ function priceCheck(rows) { // rows: [{ name, price, refs: [piasters…] }] — 
   const sig = JSON.stringify(rows.map(r => r.price)); if (!odd.length || PRICE_OK === sig) { PRICE_OK = ''; return; }
   PRICE_OK = sig; throw new Error(`السعر ده شكله غلط: ${odd.join('، ')}. راجعه، ولو متأكد دوس «حفظ» تاني.`);
 }
-window.UI = { priceCheck, costSale, NAV, rolesFor, LOCKED, avatar, userObj, pinError, clearFieldErrors, lang: () => LANG, E, S, esc, tx, fm, fm0, kgf, qtyf, pct, df, dfl, tf, packName, toG, toP, toI, role, canCost, isOwner, accName, initials, ic, PAGES, ACTS, go, render, page, modal, closeModal, run, toast, val, table, bars, spark, donut, hbars, lolli, ring, area, statusPill, expPill, itemOptions, partnerOptions, methodOptions, moneyAccs, moneyOptions, ownerOnlyAcc, chatter, periodBar, period, tabs, searchBox, match, barcode, TG, testTelegram, flushTelegram, content, afterChange, FILTER, TAB, ALL };
+window.UI = { sees, priceCheck, costSale, NAV, rolesFor, LOCKED, avatar, userObj, pinError, clearFieldErrors, lang: () => LANG, E, S, esc, tx, fm, fm0, kgf, qtyf, pct, df, dfl, tf, packName, toG, toP, toI, role, canCost, isOwner, accName, initials, ic, PAGES, ACTS, go, render, page, modal, closeModal, run, toast, val, table, bars, spark, donut, hbars, lolli, ring, area, statusPill, expPill, itemOptions, partnerOptions, methodOptions, moneyAccs, moneyOptions, ownerOnlyAcc, chatter, periodBar, period, tabs, searchBox, match, hit, expired, safeMsg, barcode, TG, testTelegram, flushTelegram, content, afterChange, FILTER, TAB, ALL };
 // WhatsApp chat button for any phone number on a profile (Egyptian mobiles: 01xxxxxxxxx → 201xxxxxxxxx)
 window.UI.waLink = ph => { const d = String(ph || '').replace(/\D/g, ''); const n = /^01\d{9}$/.test(d) ? '2' + d : /^20?1\d{9}$/.test(d) ? d.replace(/^20?/, '20') : ''; return n ? `<a class="btn wa" href="https://wa.me/${n}" target="_blank" rel="noopener">واتساب</a>` : ''; };
 window.UI.loadState = loadState; window.UI.LIVE = LIVE; window.UI.loadXLSX = loadXLSX; window.UI.api = api; window.UI.quickFor = quickFor; window.UI.runQuick = runQuick;
@@ -1094,7 +1112,7 @@ document.addEventListener('pointerdown', function (e) {
     if (!live) return;
     var v = ev.type === 'pointercancel' ? 0 : feelSpeed(hist.map(function (p) { return { y: p.y, t: p.t }; }), performance.now(), ev.clientY);
     feelSwallowClick(); // a drag is not a tap on the close button
-    if (y + feelProject(v) > r.height * 0.45 && v > -150) { closeModal.drag = { y: y, v: v }; closeModal(); closeModal.drag = null; return; }
+    if (y + feelProject(v) > r.height * 0.45 && v > -150 && !keepTyped()) { closeModal.drag = { y: y, v: v }; closeModal(); closeModal.drag = null; return; }
     md._feelStop = feelSpring(y, 0, v, { damping: 0.86, response: 0.32 }, function (p) { md.style.transform = p ? 'translate3d(0,' + p + 'px,0)' : ''; ov.style.opacity = String(Math.max(0.35, 1 - Math.max(0, p) / r.height * 0.8)); }, function () { md.style.transform = ''; ov.style.opacity = ''; });
   };
   document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
@@ -1240,9 +1258,9 @@ function backupSheets(E) {
 
   // 8. production
   sheets.push({ name: 'التشغيلات', rows: withTotal(['الرقم', 'التاريخ', 'المنتج', 'الحالة', 'الخامات (كجم)', 'الناتج (كجم)', 'الهدر (كجم)', 'التكلفة'],
-    S.docs.batches.map(b => [b.no, b.date, it(b.productId).name, { open: 'لحوم', packing: 'تقفيل', closed: 'مقفولة' }[b.status] || b.status, kg(b.status === 'closed' ? b.inputKg : E.batchKg(b)), b.status === 'closed' ? kg(b.output) : '', b.status === 'closed' ? kg(b.waste) : '', egp(b.status === 'closed' ? b.cost : E.batchCostNow(b))]), [4, 5, 6, 7]) });
+    S.docs.batches.map(b => [b.no, b.date, it(b.productId).name, { open: 'لحوم', spice: 'توابل', packing: 'تقفيل', closed: 'مقفولة', cancelled: 'ملغية' }[b.status] || b.status, kg(b.status === 'closed' ? b.inputKg : E.batchKg(b)), b.status === 'closed' ? kg(b.output) : '', b.status === 'closed' ? kg(b.waste) : '', egp(b.status === 'closed' ? b.cost : E.batchCostNow(b))]), [4, 5, 6, 7]) });
   sheets.push({ name: 'الجزارة', rows: withTotal(['الرقم', 'التاريخ', 'الحالة', 'الداخل (كجم)', 'الناتج (كجم)', 'الفقد (كجم)', 'التكلفة'],
-    (S.docs.butcheries || []).map(r => [r.no, r.date, r.status === 'open' ? 'شغالة' : 'مقفولة', kg(E.butIn(r)), kg(E.butOut(r)), kg(E.butIn(r) - E.butOut(r)), egp(E.butCost(r))]), [3, 4, 5, 6]) });
+    (S.docs.butcheries || []).map(r => [r.no, r.date, { open: 'شغالة', cancelled: 'ملغية' }[r.status] || 'مقفولة', kg(E.butIn(r)), kg(E.butOut(r)), kg(E.butIn(r) - E.butOut(r)), egp(E.butCost(r))]), [3, 4, 5, 6]) });
 
   // 9. advances & custody
   const people = (S.staff || []).map(p => [p.name, egp(E.personBalance('advance', p.id)), egp(E.personBalance('custody', p.id))]).filter(r => r[1] || r[2]);

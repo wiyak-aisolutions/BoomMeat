@@ -229,17 +229,20 @@ function post({ date, type, ref, memo, lines }) {
 /* ---------- lots / FIFO ---------- */
 // first-expiry-first-out (then oldest received): the lot that expires soonest leaves first, so fresh meat is not left to spoil
 function lotSort(a, b) { return a.expDate < b.expDate ? -1 : a.expDate > b.expDate ? 1 : a.inDate < b.inDate ? -1 : a.inDate > b.inDate ? 1 : a.n - b.n; }
-// day: only what may be sold on that day (a lot past its expiry date is never sold; it stays in the store until it is written off)
+// day: only what is still good on that day (a lot past its expiry date is never sold or put into production; it stays in the store until it is written off)
 function lotsOf(itemId, whs, packSize, day) {
   return S.lots.filter(l => l.itemId === itemId && l.qty > 0 && !(day && l.expDate && l.expDate < day) && (!whs || whs.includes(l.wh)) && (packSize == null || l.packSize === packSize)).sort(lotSort);
 }
 function available(itemId, whs, packSize, day) { return lotsOf(itemId, whs, packSize, day).reduce((s, l) => s + l.qty, 0); }
 function takeFromLot(l, q) { const v = q === l.qty ? l.value : mulDiv(l.value, q, l.qty); l.qty -= q; l.value -= v; return { lotId: l.id, code: l.code, qty: q, value: v }; }
-function consume(itemId, qty, whs, packSize, day) {
+const expiredOn = (l, day) => !!l.expDate && l.expDate < day;
+// what production may take today: raw meat and spices that are still good; bags and trays do not spoil
+function usable(itemId, day = today()) { return item(itemId).cat === 'pack' ? available(itemId, packStores()) : available(itemId, rawStores(), null, day); }
+function consume(itemId, qty, whs, packSize, day, making) {
   need(isInt(qty) && qty > 0, 'الكمية لازم تكون أكبر من صفر');
   const lots = lotsOf(itemId, whs, packSize, day);
   const av = lots.reduce((s, l) => s + l.qty, 0);
-  if (av < qty && day && available(itemId, whs, packSize) > av) fail(`"${item(itemId).name}": المتاح للبيع ${fmtQty(av, item(itemId).unit)} بس، والباقي صلاحيته منتهية ومينفعش يتباع. سجّله هالك من المخزون`);
+  if (av < qty && day && available(itemId, whs, packSize) > av) fail(making ? `"${item(itemId).name}": المتاح للتصنيع ${fmtQty(av, item(itemId).unit)} بس، والباقي صلاحيته منتهية ومينفعش يتصنّع. سجّله هالك من المخزون` : `"${item(itemId).name}": المتاح للبيع ${fmtQty(av, item(itemId).unit)} بس، والباقي صلاحيته منتهية ومينفعش يتباع. سجّله هالك من المخزون`);
   if (av < qty) fail(`الكمية المتاحة من "${item(itemId).name}" ${fmtQty(av, item(itemId).unit)} بس، والمطلوب ${fmtQty(qty, item(itemId).unit)}`);
   const parts = []; let rem = qty;
   for (const l of lots) { if (!rem) break; const t = Math.min(rem, l.qty); parts.push(takeFromLot(l, t)); rem -= t; }
@@ -360,7 +363,7 @@ function cutting({ date, lotId, qty, outputs }) {
   return tx(() => {
     perm('supervisor', 'storekeeper'); checkDate(date);
     const l = S.lots.find(x => x.id === lotId); need(l, 'الدفعة غير موجودة');
-    const src = item(l.itemId); need(src.cat === 'carcass', 'التقطيع بيكون من دفعة لحم بالعضم');
+    const src = item(l.itemId); need(src.cat === 'carcass', 'التقطيع بيكون من دفعة لحم بالعضم'); notExpired(l, date);
     need(isInt(qty) && qty > 0 && qty <= l.qty, 'الكمية أكبر من رصيد الدفعة');
     outputs = outputs.filter(o => o.qty > 0);
     need(outputs.length, 'سجل ناتج التقطيع');
@@ -398,9 +401,10 @@ function butSale(r) { // what the run's cuts would sell for at the retail price;
     v += it.unit === 'pc' ? p * (o.count || 0) : mulDiv(p, o.qty, 1000); }
   return { v, miss };
 }
+const notExpired = (l, day) => need(!expiredOn(l, day), `الدفعة ${l.code} صلاحيتها منتهية ومينفعش تدخل التصنيع. سجّلها هالك من المخزون`);
 function takeCarcass(r, lotId, qty, date) {
   const l = S.lots.find(x => x.id === lotId); need(l && l.qty > 0, 'الدفعة غير موجودة');
-  const src = item(l.itemId); need(['carcass', 'meat', 'byproduct'].includes(src.cat), 'تشغيلة الجزارة بتاخد لحمة خام (عجل، صرة بالعضم، قطعيات…)'); // open to any raw meat (Nov 2026)
+  const src = item(l.itemId); need(['carcass', 'meat', 'byproduct'].includes(src.cat), 'تشغيلة الجزارة بتاخد لحمة خام (عجل، صرة بالعضم، قطعيات…)'); notExpired(l, date); // open to any raw meat (Nov 2026)
   need(isInt(qty) && qty > 0 && qty <= l.qty, `الكمية أكبر من رصيد الدفعة (${fmtQty(l.qty, 'kg')})`);
   const part = takeFromLot(l, qty);
   const je = post({ date, type: 'butchery', ref: { type: 'butchery', id: r.id, no: r.no }, memo: `دخول ${src.name} ${fmtQty(qty, 'kg')} (دفعة ${l.code}) على تشغيلة الجزارة ${r.no}`, lines: [{ acc: '1304', dr: part.value }, { acc: CAT_ACC[src.cat], cr: part.value }] });
@@ -432,7 +436,7 @@ function butcheryIssue({ id, itemId, qty, date }) { // the worker picks the item
     const r = butById(id); need(r.status === 'open', 'التشغيلة مقفولة'); need(date >= r.date, 'التاريخ قبل فتح التشغيلة');
     const it = item(itemId); need(['carcass', 'meat', 'byproduct', 'spice'].includes(it.cat) && !it.rework && !it.waste, 'تشغيلة الجزارة بتاخد لحمة خام (عجل، لحم بالعضم، زنود…) أو توابل');
     need(it.unit === 'kg', 'الصنف ده مش بالكيلو');
-    const parts = consume(it.id, qty, rawStores()), value = parts.reduce((a, p) => a + p.value, 0);
+    const parts = consume(it.id, qty, rawStores(), null, date, true), value = parts.reduce((a, p) => a + p.value, 0);
     const je = post({ date, type: 'butchery', ref: { type: 'butchery', id: r.id, no: r.no }, memo: `صرف ${it.name} ${fmtQty(qty, 'kg')} على تشغيلة الجزارة ${r.no}`, lines: [{ acc: '1304', dr: value }, { acc: CAT_ACC[it.cat], cr: value }] });
     for (const p of parts) { const l = S.lots.find(x => x.id === p.lotId);
       r.inputs.push({ id: uid('BI'), lotId: p.lotId, code: p.code, itemId: it.id, qty: p.qty, value: p.value, wh: l.wh, expDate: l.expDate, je: je.no, at: stamp(date), by: S.currentUser }); }
@@ -677,12 +681,13 @@ function batchCostNow(b) { return b.issues.filter(i => !i.reversed).reduce((s, i
 const batchById = id => { const b = S.docs.batches.find(x => x.id === id); need(b, 'التشغيلة غير موجودة'); return b; };
 function issuedOf(b, itemId) { return b.issues.filter(i => !i.reversed && i.itemId === itemId).reduce((s, i) => s + i.qty, 0); }
 
-function _issue(b, itemId, qty, date, note) {
+function _issue(b, itemId, qty, date, note, day = date) { // day: when the meat was really taken (a correction keeps the first day)
   const it = item(itemId);
   need(['meat', 'spice', 'pack', 'byproduct'].includes(it.cat), `"${it.name}" مش بيتصرف على تشغيلة`);
-  const parts = consume(itemId, qty, it.cat === 'pack' ? packStores() : rawStores());
+  const parts = it.cat === 'pack' ? consume(itemId, qty, packStores()) : consume(itemId, qty, rawStores(), null, day, true);
   const value = parts.reduce((s, p) => s + p.value, 0);
   const ln = { id: uid('I'), itemId, qty, value, parts, by: S.currentUser, at: stamp(date), reversed: false, note: note || '' };
+  if (day !== date) ln.day = day;
   b.issues.push(ln);
   ln.je = post({ date, type: 'issue', ref: { type: 'batch', id: b.id, no: b.no }, memo: `صرف ${it.name} على التشغيلة ${b.no}`, lines: [{ acc: '1304', dr: value }, { acc: CAT_ACC[it.cat], cr: value }] }).no;
   return ln;
@@ -742,7 +747,7 @@ function _decideCorrection(c, approve) {
       restore(ln.parts);
       ln.reversed = true; ln.reversedBy = c.no;
       post({ date: today(), type: 'issue_reverse', ref: { type: 'batch', id: b.id, no: b.no }, memo: `عكس صرف ${it.name} على ${b.no} (تصحيح ${c.no})`, lines: [{ acc: CAT_ACC[it.cat], dr: ln.value }, { acc: '1304', cr: ln.value }] });
-      if (c.newQty > 0) _issue(b, c.itemId, c.newQty, today(), `تصحيح ${c.no}`);
+      if (c.newQty > 0) _issue(b, c.itemId, c.newQty, today(), `تصحيح ${c.no}`, ln.day || ln.at.slice(0, 10));
     }
     c.status = approve ? 'approved' : 'rejected'; c.decidedBy = S.currentUser; c.decidedAt = stamp(today());
     audit('correction_' + c.status, b.no, `${approve ? 'موافقة على' : 'رفض'} طلب التصحيح ${c.no} (${it.name})`);
@@ -1170,15 +1175,23 @@ function editPurchaseLine(a) { return editable('editPurchaseLine', a, checkPurch
 /* sales returns (credit note): the goods go back to the freezer (or to waste), the sale and the customer's balance are reversed; refund from a cash box only if asked */
 const returns = () => S.docs.returns || (S.docs.returns = []);
 const invoiceReturned = v => v.returned || 0;
+/* what was sold in a period, one row per invoice and one negative row per return on the day it came back: adds up to the income statement */
+function salesFlow({ from, to }) {
+  const inn = d => (!from || d >= from) && (!to || d <= to);
+  const sold = S.docs.invoices.filter(v => inn(v.date)).map(v => ({ id: v.id, no: v.no, date: v.date, kind: v.kind, customerId: v.customerId, net: v.net, total: v.total, cost: v.cost || 0, lines: v.lines.map(l => ({ productId: l.productId, qty: l.qty })) }));
+  const back = returns().filter(r => inn(r.date)).map(r => ({ id: r.invoiceId, no: r.invNo, date: r.date, kind: (S.docs.invoices.find(v => v.id === r.invoiceId) || {}).kind, customerId: r.customerId, back: true, net: -(r.total - (r.vat || 0)), total: -r.total, cost: -(r.cost || 0),
+    lines: r.lines.map(l => ({ productId: l.productId, qty: -(l.raw ? l.count : l.count * l.packSize) })) }));
+  return [...sold, ...back];
+}
 function checkReturn({ invoiceId, lines, restock = true, refund, reason, date }) {
   perm('sales', 'accountant');
   const v = S.docs.invoices.find(x => x.id === invoiceId); need(v, 'الفاتورة غير موجودة');
   lines = (lines || []).filter(l => l.count > 0); need(lines.length, 'اختار اللي راجع');
   if (date) checkDate(date);
   const asked = {}; // the same line sent twice counts together
-  for (const l of lines) { const L = v.lines[l.idx]; need(L, 'سطر غير موجود'); asked[l.idx] = (asked[l.idx] || 0) + l.count; need(isInt(l.count) && asked[l.idx] <= L.count - (L.returned || 0), `${item(L.productId).name}: المتاح للمرتجع ${L.count - (L.returned || 0)} عبوة بس`); }
+  for (const l of lines) { const L = v.lines[l.idx]; need(L, 'سطر غير موجود'); asked[l.idx] = (asked[l.idx] || 0) + l.count; need(isInt(l.count) && asked[l.idx] <= L.count - (L.returned || 0), `${item(L.productId).name}: المتاح للمرتجع ${L.raw ? fmtQty(L.count - (L.returned || 0), L.unit) : L.count - (L.returned || 0) + ' عبوة'} بس`); }
   if (refund) { need(methodAcc(refund), 'اختار الخزنة اللي هترجع منها'); }
-  return `${v.no} · ${partner(v.customerId).name}: ${lines.map(l => `${l.count} × ${item(v.lines[l.idx].productId).name} ${v.lines[l.idx].packSize} جم`).join('، ')}${restock ? '' : ' (هالك)'}${refund ? ' · رد فلوس' : ''}`;
+  return `${v.no} · ${partner(v.customerId).name}: ${lines.map(l => { const L = v.lines[l.idx], n = item(L.productId).name; return L.raw ? `${fmtQty(l.count, L.unit)} ${n}` : `${l.count} × ${n} ${L.packSize} جم`; }).join('، ')}${restock ? '' : ' (هالك)'}${refund ? ' · رد فلوس' : ''}`;
 }
 function _invoiceReturn(a) {
   const text = checkReturn(a);
@@ -1236,7 +1249,7 @@ function checkInvoicePrice({ invoiceId, idx, pricePerKg, reason }) {
   need(!L.returned, 'السطر ده عليه مرتجع، اعمل مرتجع للباقي وفاتورة جديدة');
   need(isInt(pricePerKg) && pricePerKg > 0 && pricePerKg !== L.pricePerKg, 'اكتب السعر الجديد');
   const d = mulDiv(L.qty, pricePerKg, L.unit === 'pc' ? 1 : 1000) - L.amount; need(v.gross + d >= v.discount, 'الخصم هيبقى أكبر من الفاتورة');
-  return `${v.no} · ${item(L.productId).name}: ${money(L.pricePerKg)} ← ${money(pricePerKg)} للكيلو (${d >= 0 ? '+' : '−'}${money(Math.abs(d))})`;
+  return `${v.no} · ${item(L.productId).name}: ${money(L.pricePerKg)} ← ${money(pricePerKg)} ${L.unit === 'pc' ? 'للقطعة' : 'للكيلو'} (${d >= 0 ? '+' : '−'}${money(Math.abs(d))})`;
 }
 function _invoicePrice(a) {
   const text = checkInvoicePrice(a);
@@ -1406,9 +1419,9 @@ function orderCardPaid({ paymobOrderId, ref, txId, amountCents, pan }) { // Paym
     const used = orders().find(x => x.card && x.card.txId === txId);
     if (used) return { id: used.id, notify: null, problem: 'duplicate' }; // Paymob retries callbacks; one transaction never pays a second order
     const o = orders().find(x => x.method === 'card' && pid && (x.payRefs || []).includes(pid));
-    if (!o) { alert('bad', 'order', `💳⚠️ دفع Paymob وصل لطلب مش معروف\nالمبلغ ${money(amountCents)} · عملية ${txId}\nراجع لوحة Paymob`); return { notify: null, problem: 'no_order' }; }
+    if (!o) { alert('bad', 'order', `💳⚠️ دفع Paymob وصل لطلب مش معروف\nالمبلغ ${money(amountCents)} · عملية ${txId}\nراجع Paymob Dashboard`); return { notify: null, problem: 'no_order' }; }
     if (o.receiptNo || (o.card && o.card.status === 'paid') || o.status === 'rejected' || !isInt(amountCents) || amountCents !== orderGrand(o)) {
-      alert('bad', 'order', `💳⚠️ دفع Paymob على طلب ${o.no} محتاج مراجعة\nالمبلغ ${money(amountCents)} (المطلوب ${money(orderGrand(o))}) · عملية ${txId}\n${o.status === 'rejected' ? 'الطلب مرفوض: رجّع الفلوس من لوحة Paymob' : o.receiptNo || o.card ? 'الطلب مدفوع قبل كده: دفع مكرر' : 'المبلغ مختلف'}`, { type: 'order', id: o.id, no: o.no });
+      alert('bad', 'order', `💳⚠️ دفع Paymob على طلب ${o.no} محتاج مراجعة\nالمبلغ ${money(amountCents)} (المطلوب ${money(orderGrand(o))}) · عملية ${txId}\n${o.status === 'rejected' ? 'الطلب مرفوض: رجّع الفلوس من Paymob Dashboard' : o.receiptNo || o.card ? 'الطلب مدفوع قبل كده: دفع مكرر' : 'المبلغ مختلف'}`, { type: 'order', id: o.id, no: o.no });
       if (o.test) S.alerts[S.alerts.length - 1].tg = 'test';
       olog(o, 'card_problem', `عملية ${txId} · ${money(amountCents)}`); return { id: o.id, notify: null, problem: 'mismatch' };
     }
@@ -1422,7 +1435,7 @@ function orderCardPaid({ paymobOrderId, ref, txId, amountCents, pan }) { // Paym
         try { rc = receipt({ date: today(), customerId: o.customerId, amount, method: 'card', memo: `طلب واتساب ${o.no} · Paymob · عملية ${o.card.txId}` }); } finally { cardReceipt = false; }
         o.paidAmount = (o.paidAmount || 0) + amount; (o.receipts = o.receipts || []).push(rc.no);
         if (orderDue(o) <= 0) Object.assign(o, { receiptNo: rc.no, paidAt: stamp(today()), paidBy: 'paymob' });
-        if (amount > due) alert('bad', 'order', `💳⚠️ طلب ${o.no} اتدفع بعد ما رجع منه جزء\nاتدفع ${money(amount)} والمطلوب بعد المرتجع ${money(due)}\nرجّع للعميل ${money(amount - due)} من لوحة Paymob · عملية ${o.card.txId}`, { type: 'order', id: o.id, no: o.no });
+        if (amount > due) alert('bad', 'order', `💳⚠️ طلب ${o.no} اتدفع بعد ما رجع منه جزء\nاتدفع ${money(amount)} والمطلوب بعد المرتجع ${money(due)}\nرجّع للعميل ${money(amount - due)} من Paymob Dashboard · عملية ${o.card.txId}`, { type: 'order', id: o.id, no: o.no });
         olog(o, 'paid', `فيزا (Paymob) · ${rc.no} · ${money(amount)}`); notify = 'paid';
       }
     }
@@ -1453,7 +1466,7 @@ function decideOrder({ id, action, reason, deliveryFee, eta, note, rating }) {
       Object.assign(o, { status: 'rejected', reason: String(reason || '').trim().slice(0, 200), decidedBy: S.currentUser, decidedAt: stamp(T) });
       olog(o, 'rejected', o.reason);
       const paidIn = orderPaidIn(o);
-      if (paidIn) { alert('bad', 'order', `💸 طلب ${o.no} اترفض وهو مدفوع: لازم الفلوس ترجع للعميل\n${o.name} · ${o.phone}\nالمبلغ ${money(paidIn)} · ${o.card && o.card.status === 'paid' ? `فيزا، عملية Paymob ${o.card.txId}. رجّعها من لوحة Paymob` : 'إنستاباي. رجّعها بتحويل للعميل'}`, { type: 'order', id: o.id, no: o.no });
+      if (paidIn) { alert('bad', 'order', `💸 طلب ${o.no} اترفض وهو مدفوع: لازم الفلوس ترجع للعميل\n${o.name} · ${o.phone}\nالمبلغ ${money(paidIn)} · ${o.card && o.card.status === 'paid' ? `فيزا، عملية Paymob ${o.card.txId}. رجّعها من Paymob Dashboard` : 'إنستاباي. رجّعها بتحويل للعميل'}`, { type: 'order', id: o.id, no: o.no });
         if (o.test) S.alerts[S.alerts.length - 1].tg = 'test'; }
       audit('order_reject', o.no, `رفض طلب واتساب ${o.no}${o.reason ? ': ' + o.reason : ''}`); return o;
     }
@@ -1744,11 +1757,11 @@ function depreciate({ month }) { // month 'YYYY-MM'
 }
 
 /* low stock & expiry watcher: raises a stored (and Telegram) alert once per crossing */
-function itemQty(id) { return S.lots.filter(l => l.itemId === id && l.qty > 0).reduce((s, l) => s + l.qty, 0); }
+function goodQty(id, day = today()) { return available(id, null, null, day); } // expired stock is not stock you can count on
 function watch(date) {
   for (const it of S.items) {
     if (!it.minQty) continue;
-    const q = itemQty(it.id);
+    const q = goodQty(it.id, date);
     if (q < it.minQty && !S.flags.low[it.id]) { S.flags.low[it.id] = date; alert(q === 0 ? 'bad' : 'warn', 'low', `${it.name} قرب يخلص: فاضل ${fmtQty(q, it.unit)} والحد الأدنى ${fmtQty(it.minQty, it.unit)}`, { type: 'item', id: it.id, no: it.code }, date); }
     if (q >= it.minQty && S.flags.low[it.id]) delete S.flags.low[it.id];
   }
@@ -2242,7 +2255,7 @@ function stockAlerts() {
   const out = [];
   for (const it of S.items) {
     if (!it.minQty) continue;
-    const q = S.lots.filter(l => l.itemId === it.id && l.qty > 0).reduce((s, l) => s + l.qty, 0);
+    const q = goodQty(it.id);
     if (q < it.minQty) out.push({ kind: 'low', level: q === 0 ? 'bad' : 'warn', itemId: it.id, qty: q, min: it.minQty, text: `${it.name}: فاضل ${fmtQty(q, it.unit)} (الحد الأدنى ${fmtQty(it.minQty, it.unit)})` });
   }
   const t = today();
@@ -2591,7 +2604,7 @@ root.ERP = {
   init, reset, save, exportJSON, get S() { return S; },
   ACCOUNTS, LEAF, MEAT_SECTIONS, redactFor, fullBooks, screensOf, SCREEN_ROLES, packStores, rawStores, itemCost, reopenBatch, cancelBatch, setCustomerPrices, rawSellable, avgCostPerUnit, sellStores, reopenButchery, lotUsage, butcheryEditInput, cancelButchery, updateUserAccess, butcheryEditOutput, butcheryDropInput, butcheryDropPack, CHANGE_OPS, decideChange, editPurchaseLine, invoiceReturn, invoicePrice, invoiceReturned, payLabel, updateAccess, finishMeat, finishSpice, finishPack, batchOutput, batchDropOutput, batchOutKg, returnRework, batchKg, batchCostNow, running, isOpenWeight, openButchery, butcheryInput, butcheryIssue, butcheryIssue, butcheryPack, butcheryOutput, butcheryDropOutput, newCutItem, closeButchery, butIn, butOut, butCost, butSale, BASE_ACCOUNTS, DEPOSIT_KINDS, depositSources, moneyKind, methodAcc, methodName, accLabel, staffName, personBalance, deposit, payLiability, advance, advanceBack, custody, settleCustody, saveAccount, deleteAccount, CAT_NAME, CAT_ACC, METHOD_NAME, WAREHOUSES, WH_USE, warehouses, whs, whUse, PACK_SIZES, ROLES, EXPENSE_ACCS,
   today, addDays, daysBetween, monthStart, monthEnd, mulDiv,
-  item, partner, userName, whName, me, available, freeToSell, cashBalance, invoicePaid, invoiceDue, orderDue, orderPaidIn, partnerBalance, partnerTotals, partnerStatement, branchBill, batchById, issuedOf, priceFor, monthlyDepreciation,
+  item, partner, userName, whName, me, available, usable, goodQty, salesFlow, freeToSell, cashBalance, invoicePaid, invoiceDue, orderDue, orderPaidIn, partnerBalance, partnerTotals, partnerStatement, branchBill, batchById, issuedOf, priceFor, monthlyDepreciation,
   opening, purchase, transfer, cutting, createBatch, issue, requestCorrection, decideCorrection, closeBatch, invoice, receipt, catalog, orderStatus, placeOrder, decideOrder, orderProof, orderNotified, orderFeedback, FB_RATING, orderPayLink, orderCardPaid, orderView, proofTarget, normPhone, ORDER_METHODS, supplierPayment, expense, cashTransfer, depreciate, writeOff, watch,
   saveItem, savePartner, resetBooks, updateSelf, saveWarehouse, setUser, updateSettings, markAlertsRead, upsertUser, openingBalances, setRecipe, liveState, setState, packsOf, WEBSITE, cairoNow,
   ledger, bal, trialBalance, incomeStatement, balanceSheet, manufacturingAccount, integrity, stockAlerts, fmtQty, money, accType, debitNature, leafUnder,

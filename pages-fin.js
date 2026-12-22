@@ -193,7 +193,7 @@ ACTS['ord-proof-ok'] = id => modal('التحويل وصل؟', `<p>اتأكدت �
 
 const ordOf = id => (S().docs.orders || []).find(o => o.id === id);
 ACTS['ord-ok'] = id => { const o = ordOf(id); modal(`موافقة على ${esc(o.no)}`, `<p>هتتعمل فاتورة <b>آجل</b> بـ <b>${fm(o.total)}</b> على <b>${esc(o.name)}</b>، وهيتخصم من الفريزر:</p><p>${o.lines.map(l => l.raw ? `${esc(l.name)} ${olw(l)}` : `${l.count} × ${esc(l.name)} ${opack(l.packSize)}`).join('<br>')}</p><p>الدفع عند التسليم: ${E.ORDER_METHODS[o.method]}.</p>`, { saveText: 'وافق واعمل الفاتورة', save: async () => { await E.decideOrder({ id, action: 'approve' }); U.afterChange(); toast('اتوافق على الطلب واتعملت الفاتورة', 'ok'); } }); };
-ACTS['ord-no'] = id => { const o = ordOf(id), paidIn = E.orderPaidIn(o); modal(`رفض ${esc(o.no)}`, `${paidIn ? `<div class="note bad">الطلب ده <b>مدفوع</b>: وصل <b>${fm(paidIn)} ج</b> ${o.card && o.card.status === 'paid' ? `فيزا (عملية Paymob <span class="mono">${esc(o.card.txId)}</span>). لو رفضته لازم ترجّع الفلوس للعميل من لوحة Paymob.` : 'إنستاباي. لو رفضته لازم ترجّع الفلوس للعميل بتحويل.'}</div>` : ''}<p class="crumb">البوت هيبلغ العميل على الواتساب بلطف إن الطلب مش هيكمل.</p><label class="fld"><span>السبب (اختياري)</span><input class="f" id="ord-reason" maxlength="200" placeholder="مثلاً: العنوان برا منطقة التوصيل"></label>`, { saveText: 'ارفض الطلب', save: async () => { await E.decideOrder({ id, action: 'reject', reason: val('ord-reason') }); U.afterChange(); toast('اترفض الطلب', 'ok'); } }); };
+ACTS['ord-no'] = id => { const o = ordOf(id), paidIn = E.orderPaidIn(o); modal(`رفض ${esc(o.no)}`, `${paidIn ? `<div class="note bad">الطلب ده <b>مدفوع</b>: وصل <b>${fm(paidIn)} ج</b> ${o.card && o.card.status === 'paid' ? `فيزا (عملية Paymob <span class="mono">${esc(o.card.txId)}</span>). لو رفضته لازم ترجّع الفلوس للعميل من Paymob Dashboard.` : 'إنستاباي. لو رفضته لازم ترجّع الفلوس للعميل بتحويل.'}</div>` : ''}<p class="crumb">البوت هيبلغ العميل على الواتساب بلطف إن الطلب مش هيكمل.</p><label class="fld"><span>السبب (اختياري)</span><input class="f" id="ord-reason" maxlength="200" placeholder="مثلاً: العنوان برا منطقة التوصيل"></label>`, { saveText: 'ارفض الطلب', save: async () => { await E.decideOrder({ id, action: 'reject', reason: val('ord-reason') }); U.afterChange(); toast('اترفض الطلب', 'ok'); } }); };
 ACTS['ord-paid'] = id => { const o = ordOf(id); const insta = o.method === 'instapay';
   modal(insta ? `التحويل وصل · ${esc(o.no)}` : `تحصيل ${esc(o.no)}`, `<p>${insta ? 'اتأكدت إن التحويل وصل حسابك؟' : 'الفلوس اتحصّلت من العميل؟'} هيتسجل تحصيل <b>${fm(E.orderDue(o))} ج</b> من <b>${esc(o.name)}</b> (${E.ORDER_METHODS[o.method]})${o.status === 'pending' ? '، والطلب هيتوافق عليه وتتعمل فاتورته' : ''}.</p><p class="crumb">العميل هيجيله على الواتساب «تم دفع الأوردر» وفاتورته.</p>`,
   { saveText: insta ? 'أيوه، التحويل وصل' : 'سجّل التحصيل', save: async () => { await E.decideOrder({ id, action: 'paid' }); U.afterChange(); toast('اتسجل الدفع والعميل هيجيله التأكيد', 'ok'); } }); };
@@ -220,22 +220,25 @@ PAGES.invoices = () => {
   const rows = s.docs.invoices.filter(v => v.date >= p.from && v.date <= p.to && match('iq', v.no, E.partner(v.customerId).name)).slice().reverse();
   const cols = [{ t: 'الرقم', f: v => `<b class="mono">${esc(v.no)}</b>` }, { t: 'التاريخ', f: v => df(v.date) }, { t: 'العميل', f: v => esc(E.partner(v.customerId).name) + (v.branchName ? ` <small class="crumb">· ${esc(v.branchName)}</small>` : '') },
     { t: 'النوع', f: v => v.kind === 'wholesale' ? '<span class="pill red">جملة</span>' : '<span class="pill yel">قطاعي</span>' }, { t: 'الدفع', f: v => v.method === 'credit' ? '<span class="pill warn">آجل</span>' : `<span class="pill ok">${E.payLabel(v.method)}</span>` },
-    { t: 'الكمية', n: 1, f: v => kgf(sumBy(v.lines, l => l.qty)) + ' كجم' },  { t: 'الإجمالي', n: 1, f: v => `<b>${fm(v.total)}</b>` }];
-  if (U.isOwner()) cols.push({ t: 'الربح', n: 1, f: v => `<span style="color:var(--${v.net - v.cost >= 0 ? 'ok' : 'bad'})">${fm(v.net - v.cost)}</span>` });
-  const net = sumBy(rows, v => v.net), cst = sumBy(rows, v => v.cost);
-  page('الفواتير', `<div class="kpis"><div class="kpi main"><small>المبيعات (${p.label})</small><b>${fm0(net)} <em>ج</em></b><span class="t">${rows.length} فاتورة</span></div>
-      <div class="kpi"><small>جملة</small><b>${fm0(sumBy(rows.filter(v => v.kind === 'wholesale'), v => v.net))} <em>ج</em></b></div><div class="kpi"><small>قطاعي</small><b>${fm0(sumBy(rows.filter(v => v.kind === 'retail'), v => v.net))} <em>ج</em></b></div>
+    { t: 'الكمية', n: 1, f: v => kgf(sumBy(v.lines, l => l.qty)) + ' كجم' },  { t: 'الإجمالي', n: 1, f: v => `<b>${fm(v.total)}</b>${v.returned ? `<br><small style="color:#b45309">مرتجع ${fm(v.returned)}</small>` : ''}` }];
+  const gain = v => v.net - v.cost - (v.returned || 0) + (v.returnedVat || 0) + sumBy(v.lines, l => l.retCost || 0);
+  if (U.isOwner()) cols.push({ t: 'الربح', n: 1, f: v => `<span style="color:var(--${gain(v) >= 0 ? 'ok' : 'bad'})">${fm(gain(v))}</span>` });
+  const flow = E.salesFlow({ from: p.from, to: p.to }).filter(v => match('iq', v.no, E.partner(v.customerId).name)), backT = -sumBy(flow.filter(v => v.back), v => v.net);
+  const net = sumBy(flow, v => v.net), cst = sumBy(flow, v => v.cost);
+  page('الفواتير', `<div class="kpis"><div class="kpi main"><small>المبيعات (${p.label})</small><b>${fm0(net)} <em>ج</em></b><span class="t">${rows.length} فاتورة${backT ? ` · بعد مرتجعات ${fm0(backT)} ج` : ''}</span></div>
+      <div class="kpi"><small>جملة</small><b>${fm0(sumBy(flow.filter(v => v.kind === 'wholesale'), v => v.net))} <em>ج</em></b></div><div class="kpi"><small>قطاعي</small><b>${fm0(sumBy(flow.filter(v => v.kind === 'retail'), v => v.net))} <em>ج</em></b></div>
       ${U.isOwner() ? `<div class="kpi"><small>مجمل الربح</small><b>${fm0(net - cst)} <em>ج</em></b><span class="t up">هامش ${pct(net - cst, net)}</span></div>` : ''}</div>
     <div class="bar">${periodBar('inv', p.k)}${searchBox('iq', 'ابحث برقم الفاتورة أو العميل')}<span class="grow"></span>${['owner', 'sales', 'accountant'].includes(U.role()) ? `<button class="btn p" data-go="newinvoice">${ic('plus')} بيع جديد</button>` : ''}</div>
     <div class="card"><div class="bd">${table('inv', cols, rows, { onRow: v => 'invoice/' + v.id })}</div></div>`);
 };
 
 /* ===== Sales screen (point of sale): products in stock → cart → confirm → invoice ===== */
-const NI = { cust: null, lines: [], method: null, discount: '', q: '', grp: '', branch: '' };
+const NI = { cust: null, lines: [], method: null, discount: '', q: '', grp: '', branch: '', date: '' }; // date: only when it is not today
 const fgAvail = (id, z) => Math.floor(E.freeToSell(id, z) / z); // stock held for pending WhatsApp orders is not offered
 PAGES.newinvoice = () => {
   const s = S();
   const custs = s.partners.filter(p => p.type === 'customer');
+  if (!custs.length) { page('بيع جديد', `<div class="card"><div class="bd"><div class="empty">لسه مفيش عملاء. ضيف أول عميل عشان تعمل فاتورة.<br><button class="btn p" style="margin-top:12px" data-act="partner-new" data-arg="customer">${ic('plus')} عميل جديد</button></div></div></div>`, { crumb: '<a href="#invoices">الفواتير</a> / بيع جديد' }); return; }
   if (!NI.cust || !custs.some(c => c.id === NI.cust)) NI.cust = custs[0].id;
   const c = E.partner(NI.cust);
   const brs = c.branches || []; if (!brs.some(b => b.id === NI.branch)) NI.branch = '';
@@ -245,33 +248,40 @@ PAGES.newinvoice = () => {
   const prods = s.items.filter(i => i.cat === 'product');
   const groups = [...new Set(prods.map(p => p.group).filter(Boolean))];
   const q = NI.q.trim();
-  const shown = prods.filter(p => (!NI.grp || p.group === NI.grp) && (!q || p.name.includes(q) || (p.code || '').toLowerCase().includes(q.toLowerCase())));
+  const shown = prods.filter(p => (!NI.grp || p.group === NI.grp) && U.hit(q, p.name, p.code));
+  const dead = {}; s.lots.filter(U.expired).forEach(l => { dead[l.itemId] = (dead[l.itemId] || 0) + l.qty; });
+  const deadTxt = it => dead[it.id] ? `<div class="pc-out" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="pill bad">منتهي الصلاحية</span> <span>${qtyf(dead[it.id], it.unit)} مش بيتباع</span>${U.sees('stock') ? ` <button class="btn sm" data-act="stock-exp">شوفه في المخزون</button>` : ''}</div>` : '';
   const inCart = (id, z) => (NI.lines.find(l => l.productId === id && l.packSize === z) || {}).count || 0;
   const card = p => {
     const sizes = E.packsOf(p).filter(z => fgAvail(p.id, z) > 0);
     const price = E.priceFor(p, c);
-    return `<div class="pc ${sizes.length ? '' : 'out'}"><div class="pc-h"><b>${esc(p.name)}</b><span>${fm0(price)} ج للكيلو</span></div>${U.costSale(p, price, { short: true })}
+    return `<div class="pc ${sizes.length || dead[p.id] ? '' : 'out'}"><div class="pc-h"><b>${esc(p.name)}</b><span>${fm0(price)} ج للكيلو</span></div>${U.costSale(p, price, { short: true })}
       ${sizes.length ? `<div class="pc-z">${sizes.map(z => { const n = inCart(p.id, z), left = fgAvail(p.id, z) - n; return `<button class="pz ${n ? 'on' : ''}" data-act="ni-plus" data-arg="${p.id}|${z}" ${left > 0 ? '' : 'disabled'} aria-label="ضيف ${esc(p.name)} ${packName(z)}"><b>${packName(z)}</b><small>${n ? `${n} في السلة` : `متاح ${left}`}</small></button>`; }).join('')}</div>`
-        : `<div class="pc-out">مفيش رصيد في الفريزرات. بيتملا لما تتقفل تشغيلة للمنتج ده.</div>`}</div>`;
+        : E.available(p.id, E.whs('fg'), null, E.today()) > 0 ? '<div class="pc-out">الرصيد كله محجوز لطلبات واتساب مستنية.</div>' : dead[p.id] ? '' : `<div class="pc-out">مفيش رصيد في الفريزرات. بيتملا لما تتقفل تشغيلة للمنتج ده.</div>`}${deadTxt(p)}</div>`;
   };
-  const sorted = NI.grp === '__stock' || NI.grp === '__raw' ? [] : shown.slice().sort((a, b) => (E.available(b.id, E.whs('fg')) > 0) - (E.available(a.id, E.whs('fg')) > 0));
+  const free = new Set(shown.filter(p => E.packsOf(p).some(z => fgAvail(p.id, z) > 0)).map(p => p.id)); // what can be sold now comes first
+  const sorted = NI.grp === '__stock' || NI.grp === '__raw' ? [] : shown.slice().sort((a, b) => (free.has(b.id) - free.has(a.id)));
   // any stock item sells as it is too (raw cuts, صرة، عضم، توابل… by weight; packaging by piece): its own tab, or when searching
   const stockAv = it => E.freeToSell(it.id);
   const isCut = i => ['meat', 'carcass', 'byproduct'].includes(i.cat) && i.priceRetail > 100; // raw cuts with a sale price, e.g. صره
-  const rawShown = (NI.grp === '__stock' || NI.grp === '__raw' || !NI.grp || q) ? s.items.filter(i => E.rawSellable(i) && i.active !== false && stockAv(i) > 0 && (NI.grp === '__stock' || q || isCut(i)) && (!q || i.name.includes(q) || (i.code || '').toLowerCase().includes(q.toLowerCase()))) : [];
+  const rawShown = (NI.grp === '__stock' || NI.grp === '__raw' || !NI.grp || q) ? s.items.filter(i => E.rawSellable(i) && i.active !== false && (stockAv(i) > 0 || dead[i.id]) && (NI.grp === '__stock' || q || isCut(i)) && U.hit(q, i.name, i.code)) : [];
   const unitTxt = it => (it.unit === 'kg' ? 'للكيلو' : 'للقطعة');
   const rawCard = it => { const n = NI.lines.find(l => l.productId === it.id); return `<div class="pc"><div class="pc-h"><b>${esc(it.name)}</b><span>${E.priceFor(it, c) ? fm0(E.priceFor(it, c)) + ' ج ' + unitTxt(it) : 'السعر في السلة'}</span></div>${U.costSale(it, E.priceFor(it, c), { short: true })}
-    <div class="pc-z"><button class="pz ${n ? 'on' : ''}" data-act="ni-raw" data-arg="${it.id}"><b>${it.unit === 'kg' ? 'بالوزن' : 'بالعدد'}</b><small>${n ? 'في السلة' : `متاح ${qtyf(stockAv(it), it.unit)}`}</small></button></div></div>`; };
+    ${stockAv(it) > 0 || n ? `<div class="pc-z"><button class="pz ${n ? 'on' : ''}" data-act="ni-raw" data-arg="${it.id}"><b>${it.unit === 'kg' ? 'بالوزن' : 'بالعدد'}</b><small>${n ? 'في السلة' : `متاح ${qtyf(stockAv(it), it.unit)}`}</small></button></div>` : ''}${deadTxt(it)}</div>`; };
   // cart
   let gross = 0, cst = 0, err = '';
   NI.lines = NI.lines.filter(l => l.count > 0);
+  const costOf = (p, qty, whs, size) => { // the lots the engine will take: not expired, nearest expiry first
+    let left = qty, v = 0; const on = NI.date || E.today();
+    for (const x of s.lots.filter(x => x.itemId === p.id && x.qty > 0 && whs.includes(x.wh) && (!size || x.packSize === size) && !(x.expDate && x.expDate < on)).sort((a, b) => a.expDate < b.expDate ? -1 : a.expDate > b.expDate ? 1 : a.inDate < b.inDate ? -1 : a.inDate > b.inDate ? 1 : a.n - b.n)) { const t = Math.min(left, x.qty); v += t === x.qty ? x.value : E.mulDiv(x.value, t, x.qty); left -= t; if (!left) break; }
+    return v; };
   const rows = NI.lines.map((l, k) => {
     const p = E.item(l.productId), list = E.priceFor(p, c), price = l.price > 0 ? l.price : list;
     if (p.cat !== 'product') { // stock item by weight / piece
       const av = stockAv(p), amt = E.mulDiv(l.count, price, p.unit === 'kg' ? 1000 : 1); gross += amt;
       if (l.count > av) err = `${p.name}: المتاح ${qtyf(av, p.unit)} بس`;
       if (!price) err = `اكتب سعر ${p.name}`;
-      if (canCost()) cst += E.mulDiv(l.count, E.avgCostPerUnit(p.id), p.unit === 'kg' ? 1000 : 1);
+      if (canCost()) cst += costOf(p, l.count, E.sellStores(p));
       return `<div class="ci"><div class="ci-t"><b>${esc(p.name)}</b><small>${p.unit === 'kg' ? 'بالوزن' : 'بالعدد'} · من المخزن</small>${U.costSale(p, price, { short: true })}<label class="ci-p"><span>${p.unit === 'kg' ? 'سعر الكيلو' : 'سعر القطعة'}</span><input class="f ni-p" data-k="${k}" type="number" inputmode="decimal" min="0" step="0.5" value="${price / 100}" aria-label="السعر">${price !== list && list ? `<small>الأساسي ${fm0(list)}</small>` : ''}</label></div>
       <div class="ci-q"><input class="f ni-w" data-k="${k}" data-u="${p.unit}" type="number" inputmode="decimal" min="0" step="${p.unit === 'kg' ? '0.1' : '1'}" value="${p.unit === 'kg' ? l.count / 1000 : l.count}" aria-label="${p.unit === 'kg' ? 'الوزن بالكيلو' : 'العدد'}" style="width:90px"><small>${p.unit === 'kg' ? 'كجم' : 'قطعة'}</small></div>
       <b class="ci-a">${fm(amt)}</b><button class="ci-x" data-act="ni-del" data-arg="${k}" aria-label="شيل من السلة">${ic('x')}</button></div>`;
@@ -279,14 +289,16 @@ PAGES.newinvoice = () => {
     const avail = fgAvail(p.id, l.packSize);
     const amt = E.mulDiv(l.count * l.packSize, price, 1000); gross += amt;
     if (l.count > avail) err = `${p.name} ${packName(l.packSize)}: المتاح ${avail} عبوة بس`;
-    if (canCost()) { let need = l.count * l.packSize; for (const lot of s.lots.filter(x => x.itemId === p.id && E.whUse(x.wh) === 'fg' && x.packSize === l.packSize && x.qty > 0).sort((a, b) => (a.expDate || '') < (b.expDate || '') ? -1 : (a.expDate || '') > (b.expDate || '') ? 1 : a.inDate < b.inDate ? -1 : 1)) { const t = Math.min(need, lot.qty); cst += t === lot.qty ? lot.value : E.mulDiv(lot.value, t, lot.qty); need -= t; if (!need) break; } }
+    if (canCost()) cst += costOf(p, l.count * l.packSize, E.whs('fg'), l.packSize);
     return `<div class="ci"><div class="ci-t"><b>${esc(p.name)}</b><small>${packName(l.packSize)} · ${kgf(l.count * l.packSize)} كجم${c.prices && c.prices[p.id] && price === c.prices[p.id] ? ' · <b class="cs-own">سعر العميل</b>' : ''}</small>${U.costSale(p, price, { short: true })}<label class="ci-p"><span>سعر الكيلو</span><input class="f ni-p" data-k="${k}" type="number" inputmode="decimal" min="0" step="0.5" value="${price / 100}" aria-label="سعر الكيلو">${price !== list ? `<small>الأساسي ${fm0(list)}</small>` : ''}</label></div>
       <div class="ci-q"><button class="qb" data-act="ni-minus" data-arg="${k}" aria-label="قلّل">−</button><input class="f ni-c" data-k="${k}" type="number" inputmode="numeric" min="1" step="1" value="${l.count}" aria-label="العدد"><button class="qb" data-act="ni-plus" data-arg="${p.id}|${l.packSize}" ${l.count < avail ? '' : 'disabled'} aria-label="زوّد">+</button></div>
       <b class="ci-a">${fm(amt)}</b><button class="ci-x" data-act="ni-del" data-arg="${k}" aria-label="شيل من السلة">${ic('x')}</button></div>`;
   }).join('');
   const disc = toP(NI.discount || '0') || 0;
+  if (!err && disc > gross) err = 'الخصم أكبر من قيمة الفاتورة';
   const net = gross - disc, vat = Math.round(Math.max(net, 0) * s.settings.vatRate / 100), total = net + vat;
   const count = NI.lines.reduce((a, l) => a + (E.item(l.productId).cat === 'product' ? l.count : 1), 0);
+  const cartN = NI.lines.every(l => E.item(l.productId).cat === 'product') ? `${count} عبوة` : `${NI.lines.length} صنف`;
   page('بيع جديد', `<div class="pos">
     <section class="pos-cat card"><div class="bd">
       <div class="pos-tools"><input class="f" id="ni-q" type="search" placeholder="ابحث باسم المنتج" value="${esc(NI.q)}" aria-label="ابحث باسم المنتج">
@@ -294,12 +306,12 @@ PAGES.newinvoice = () => {
       <div class="pcs">${sorted.map(card).join('')}${rawShown.map(rawCard).join('')}${sorted.length || rawShown.length ? '' : `<div class="empty">${NI.grp === '__stock' || NI.grp === '__raw' ? 'مفيش أصناف في المخزن' : 'مفيش منتج بالاسم ده'}</div>`}</div>
     </div></section>
     <aside class="pos-cart card" id="cart"><div class="bd">
-      <div class="hd" style="padding:0 0 10px"><h3>السلة</h3><span class="sub">${count ? count + ' عبوة' : 'فاضية'}</span>${count ? '<div class="tools"><button class="btn sm" data-act="ni-reset">فضّي السلة</button></div>' : ''}</div>
+      <div class="hd" style="padding:0 0 10px"><h3>السلة</h3><span class="sub">${count ? cartN : 'فاضية'}</span>${count ? '<div class="tools"><button class="btn sm" data-act="ni-reset">فضّي السلة</button></div>' : ''}</div>
       <div class="fgrid one"><label class="fld"><span>العميل</span><select class="f" id="ni-c">${partnerOptions('customer', NI.cust)}</select></label>
         ${brs.length ? `<label class="fld"><span>الفرع</span><select class="f" id="ni-b" required><option value="">اختار الفرع…</option>${brs.map(b => `<option value="${b.id}" ${b.id === NI.branch ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>` : ''}
         <div class="pos-meta"><span class="pill ${c.kind === 'wholesale' ? 'info' : 'warn'}">${c.kind === 'wholesale' ? 'أسعار الجملة' : 'أسعار القطاعي'}</span>${c.prices && Object.keys(c.prices).length ? `<span class="pill ok">قايمة أسعار خاصة (${Object.keys(c.prices).length})</span>` : ''}${E.partnerBalance && c.terms === 'credit' ? `<span class="pill mut">عليه ${fm0(E.partnerBalance(c.id))} ج</span>` : ''}</div>
         <div class="fgrid two"><label class="fld"><span>الدفع</span><select class="f" id="ni-m">${methodOptions(methods, NI.method)}</select></label>
-        <label class="fld"><span>التاريخ</span><input class="f" id="ni-d" type="date" value="${E.today()}" max="${E.today()}"></label></div></div>
+        <label class="fld"><span>التاريخ</span><input class="f" id="ni-d" type="date" value="${NI.date || E.today()}" max="${E.today()}"></label></div>${NI.date ? `<div class="note">الفاتورة هتتسجل بتاريخ <b>${df(NI.date)}</b>، مش النهارده.</div>` : ''}</div>
       <div class="cis">${rows || '<div class="empty cart-empty">دوس على حجم العبوة في أي منتج عشان يتضاف هنا.</div>'}</div>
       ${count ? `<label class="fld"><span>خصم (ج)</span><input class="f" id="ni-x" type="number" inputmode="decimal" min="0" step="1" value="${esc(NI.discount)}"></label>
       <div class="tl cart-tl"><div><span>الإجمالي</span><b>${fm(gross)}</b></div>${disc ? `<div><span>الخصم</span><b class="neg">− ${fm(disc)}</b></div>` : ''}${vat ? `<div><span>ضريبة ${s.settings.vatRate}%</span><b>${fm(vat)}</b></div>` : ''}
@@ -308,12 +320,13 @@ PAGES.newinvoice = () => {
       ${err ? `<div class="note bad">${esc(err)}</div>` : ''}
       <button class="btn p lg pos-ok" data-act="ni-save" ${err ? 'disabled' : ''}>${ic('check')} تأكيد الأوردر وطباعة الفاتورة</button>` : ''}
     </div></aside>
-    ${count ? `<button class="pos-bar" data-act="ni-cart"><span>${ic('bill')} السلة · ${count} عبوة</span><b>${fm(total)} ج</b></button>` : ''}
+    ${count ? `<button class="pos-bar" data-act="ni-cart"><span>${ic('bill')} السلة · ${cartN}</span><b>${fm(total)} ج</b></button>` : ''}
   </div>`, { crumb: '<a href="#invoices">الفواتير</a> / بيع جديد' });
   const mb = U.content();
   document.getElementById('ni-c').onchange = e => { NI.cust = e.target.value; NI.method = null; NI.branch = ''; U.render(); };
   const nb = document.getElementById('ni-b'); if (nb) nb.onchange = e => { NI.branch = e.target.value; };
   document.getElementById('ni-m').onchange = e => { NI.method = e.target.value; };
+  document.getElementById('ni-d').onchange = e => { const d = e.target.value; NI.date = d && d < E.today() ? d : ''; U.render(); };
   const x = document.getElementById('ni-x'); if (x) x.onchange = e => { NI.discount = e.target.value; U.render(); };
   const qi = document.getElementById('ni-q'); let tq; qi.oninput = e => { clearTimeout(tq); tq = setTimeout(() => { NI.q = e.target.value; U.render(); const n = document.getElementById('ni-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
   mb.querySelectorAll('.ni-p').forEach(el => { el.onchange = () => { const v = toP(el.value); NI.lines[el.dataset.k].price = v > 0 ? v : null; U.render(); }; });
@@ -326,13 +339,13 @@ ACTS['ni-raw'] = id => { const it = E.item(id); if (!NI.lines.some(l => l.produc
 ACTS['ni-minus'] = k => { const l = NI.lines[+k]; if (l) l.count--; U.render(); };
 ACTS['ni-del'] = k => { NI.lines.splice(+k, 1); U.render(); };
 ACTS['ni-grp'] = g => { NI.grp = g || ''; U.render(); };
-ACTS['ni-reset'] = () => { NI.lines = []; NI.discount = ''; U.render(); };
+ACTS['ni-reset'] = () => { NI.lines = []; NI.discount = ''; NI.date = ''; U.render(); };
 ACTS['ni-cart'] = () => document.getElementById('cart').scrollIntoView({ behavior: 'smooth', block: 'start' });
 ACTS['ni-save'] = async () => {
   const lines = NI.lines.map(l => ({ productId: l.productId, packSize: l.packSize, count: l.count, ...(l.price > 0 ? { pricePerKg: l.price } : {}) }));
   const nb = document.getElementById('ni-b'); if (nb && !nb.value) { nb.focus(); toast('اختار الفرع الأول', 'bad'); return; }
   const v = await run(() => E.invoice({ date: val('ni-d'), customerId: NI.cust, lines, discount: toP(NI.discount || '0') || 0, method: NI.method, ...(nb ? { branchId: nb.value } : {}) }), 'اتأكد الأوردر واتعملت الفاتورة');
-  if (v) { NI.lines = []; NI.discount = ''; INV_PRINT = v.id; U.go('invoice', v.id); }
+  if (v) { NI.lines = []; NI.discount = ''; NI.date = ''; INV_PRINT = v.id; U.go('invoice', v.id); }
 };
 let INV_PRINT = null; // open the print dialog once, right after a sale is confirmed
 
@@ -340,6 +353,7 @@ let INV_PRINT = null; // open the print dialog once, right after a sale is confi
 const lnUnit = l => (l.raw ? (E.item(l.productId).unit === 'pc' ? 'pc' : 'kg') : 'pack');
 const lnPack = l => (l.raw ? (lnUnit(l) === 'kg' ? 'بالوزن' : 'بالعدد') : packName(l.packSize));
 const lnCount = (l, n) => (l.raw ? (lnUnit(l) === 'kg' ? `${kgf(n)} كجم` : `${n} قطعة`) : `${n}`);
+const lnText = (l, n) => `${esc(E.item(l.productId).name)} ${l.raw ? lnCount(l, n) : `${n}×${packName(l.packSize)}`}`;
 const lnQty = l => (lnUnit(l) === 'pc' ? `${l.qty} قطعة` : `${kgf(l.qty)} كجم`);
 PAGES.invoice = id => {
   const s = S(), v = s.docs.invoices.find(x => x.id === id); if (!v) { U.go('invoices'); return; }
@@ -355,11 +369,11 @@ PAGES.invoice = id => {
         <div><small>بيانات الطلب</small>استلام من المصنع<br>بواسطة: ${esc(E.userName(v.by))}<br>تشغيلات: ${[...new Set(v.lines.flatMap(l => l.parts.map(p => (s.lots.find(x => x.id === p.lotId) || {}).src).filter(Boolean).map(x => x.no)))].map(esc).join('، ')}</div></div>
       <table><thead><tr><th>#</th><th>الصنف</th><th>العبوة</th><th class="n">العدد</th><th class="n">الكمية</th><th class="n">سعر الكيلو</th><th class="n">الإجمالي</th></tr></thead>
         <tbody>${v.lines.map((l, k) => `<tr><td>${k + 1}</td><td>${esc(E.item(l.productId).name)}</td><td>${lnPack(l)}</td><td class="n">${l.raw ? '—' : l.count}</td><td class="n">${lnQty(l)}</td><td class="n">${fm(l.pricePerKg)}${lnUnit(l) === 'pc' ? ' <small>للقطعة</small>' : ''}</td><td class="n">${fm(l.amount)}${l.returned ? `<br><small style="color:#b45309">رجع ${lnCount(l, l.returned)}</small>` : ''}</td></tr>`).join('')}</tbody></table>
-      <div class="inv-f"><div style="display:flex;gap:12px;align-items:flex-end"><div class="qr">QR<br>الفاتورة<br>الإلكترونية</div><div style="font-size:11.5px;color:#666">الرقم الإلكتروني (UUID)<br><span class="mono">${esc(v.eta.uuid.slice(0, 8))}…${esc(v.eta.uuid.slice(-6))}</span><br>حالة المنظومة: مقبولة (محاكاة)</div></div>
+      <div class="inv-f"><div style="display:flex;gap:12px;align-items:flex-end"><div class="qr">QR<br>الفاتورة<br>الإلكترونية</div><div style="font-size:12px;color:#666">الرقم الإلكتروني (UUID)<br><span class="mono">${esc(v.eta.uuid.slice(0, 8))}…${esc(v.eta.uuid.slice(-6))}</span><br>حالة المنظومة: مقبولة (محاكاة)</div></div>
         <div class="inv-t"><div><span>الإجمالي</span><span>${fm(v.gross)}</span></div><div><span>خصم</span><span>${fm(v.discount)}</span></div>${v.vat ? `<div><span>الصافي</span><span>${fm(v.net)}</span></div><div><span>ضريبة القيمة المضافة</span><span>${fm(v.vat)}</span></div>` : ''}<div class="g"><span>الإجمالي المستحق</span><span>${fm(v.total)} ج</span></div></div></div>
-      <div style="display:flex;gap:40px;font-size:12.5px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المسؤول</span></div>
+      <div style="display:flex;gap:40px;font-size:13px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المسؤول</span></div>
     </div>
-    ${rets.length || (v.edits || []).length ? `<div class="card no-print"><div class="hd"><h3>المرتجعات والتعديلات</h3></div><div class="bd">${table('inv-rt-' + v.id, [{ t: 'الرقم', f: r => `<span class="mono">${esc(r.no)}</span>` }, { t: 'التاريخ', f: r => r.date ? df(r.date) : tf(r.at) }, { t: 'التفاصيل', f: r => r.lines ? r.lines.map(l => `${l.count} × ${esc(E.item(l.productId).name)} ${packName(l.packSize)}`).join('، ') + (r.restock ? '' : ' <span class="pill bad">هالك</span>') + (r.refund ? ' <span class="pill mut">اترد فلوس</span>' : '') : `سعر ${esc(E.item(v.lines[r.idx].productId).name)}: ${fm(r.from)} ← ${fm(r.to)}` }, { t: 'المبلغ', n: 1, f: r => r.total != null ? fm(r.total) : '' }, { t: 'بواسطة', f: r => esc(E.userName(r.by)) }, { t: 'السبب', f: r => esc(r.reason || '') }], [...rets, ...(v.edits || []).map(e => ({ ...e, no: 'تعديل' }))])}</div></div>` : ''}`, { crumb: '<a href="#invoices">الفواتير</a> / ' + esc(v.no) });
+    ${rets.length || (v.edits || []).length ? `<div class="card no-print"><div class="hd"><h3>المرتجعات والتعديلات</h3></div><div class="bd">${table('inv-rt-' + v.id, [{ t: 'الرقم', f: r => `<span class="mono">${esc(r.no)}</span>` }, { t: 'التاريخ', f: r => r.date ? df(r.date) : tf(r.at) }, { t: 'التفاصيل', f: r => r.lines ? r.lines.map(l => lnText(v.lines[l.idx], l.count)).join('، ') + (r.restock ? '' : ' <span class="pill bad">هالك</span>') + (r.refund ? ' <span class="pill mut">اترد فلوس</span>' : '') : `سعر ${esc(E.item(v.lines[r.idx].productId).name)}: ${fm(r.from)} ← ${fm(r.to)}` }, { t: 'المبلغ', n: 1, f: r => r.total != null ? fm(r.total) : '' }, { t: 'بواسطة', f: r => esc(E.userName(r.by)) }, { t: 'السبب', f: r => esc(r.reason || '') }], [...rets, ...(v.edits || []).map(e => ({ ...e, no: 'تعديل' }))])}</div></div>` : ''}`, { crumb: '<a href="#invoices">الفواتير</a> / ' + esc(v.no) });
 };
 const ownerNote = () => U.isOwner() ? '<div class="note">إنت المالك: التعديل هيتنفذ على طول ويتسجل في سجل الحركات. متأكد؟</div>' : '<div class="note info">التعديل هيتبعت للمالك يوافق عليه (من السيستم أو تليجرام)، ومش هيتنفذ قبل موافقته.</div>';
 const reasonField = id => `<label class="fld"><span>السبب${U.isOwner() ? ' (اختياري)' : ''}</span><input class="f" id="${id}" placeholder="مثلًا: العميل رجّع كرتونة"></label>`;
@@ -380,7 +394,7 @@ ACTS['inv-price'] = id => {
   const v = S().docs.invoices.find(x => x.id === id);
   modal('تعديل سعر في فاتورة ' + esc(v.no), `${ownerNote()}
     <div class="fgrid"><label class="fld"><span>الصنف</span><select class="f" id="ip-l">${v.lines.map((l, k) => `<option value="${k}" ${l.returned ? 'disabled' : ''} ${k === v.lines.findIndex(x => !x.returned) ? 'selected' : ''}>${esc(E.item(l.productId).name)} ${lnPack(l)} · ${lnQty(l)} · ${fm0(l.pricePerKg)} ج ${lnUnit(l) === 'pc' ? 'للقطعة' : 'للكيلو'}</option>`).join('')}</select></label>
-      <label class="fld"><span>سعر الكيلو الجديد (ج)</span><input class="f" id="ip-p" type="number" min="0" step="0.5"></label></div>
+      <label class="fld"><span>السعر الجديد (ج)</span><input class="f" id="ip-p" type="number" min="0" step="0.5"></label></div>
     <div class="crumb">الفرق بيتسجل على حساب العميل (زيادة أو نقص).</div>${reasonField('ip-r')}`,
   { saveText: U.isOwner() ? 'تأكيد التعديل' : 'ابعت للمالك', save: async () => { const r = await E.invoicePrice({ invoiceId: id, idx: toI(val('ip-l')), pricePerKg: toP(val('ip-p')), reason: val('ip-r') }); toast(doneMsg(r, 'اتعدل السعر'), 'ok'); } });
 };
@@ -410,28 +424,29 @@ PAGES.bill = id => {
         <tbody>${br.invoices.map(v => `<tr><td class="mono">${esc(v.no)}</td><td>${esc(v.date)}</td><td class="n">${kgf(v.kg)} كجم</td><td class="n">${fm(v.total)}${v.returned ? `<br><small style="color:#b45309">بعد مرتجع ${fm(v.returned)}</small>` : ''}</td></tr>`).join('')}
         <tr class="sub"><td colspan="2"><b>إجمالي ${esc(br.name)}</b></td><td class="n"><b>${kgf(br.kg)} كجم</b></td><td class="n"><b>${fm(br.total)}</b></td></tr></tbody></table>`).join('') : '<div class="empty">مفيش توريدات للفروع في الفترة دي.</div>'}
       <div class="inv-f"><div></div><div class="inv-t"><div><span>عدد الفروع</span><span>${b.branches.length}</span></div>${b.returned ? `<div><span>مرتجعات (مخصومة)</span><span>${fm(b.returned)}</span></div>` : ''}<div><span>اتحصل</span><span>${fm(b.paid)}</span></div><div class="g"><span>إجمالي مسحوبات كل الفروع</span><span>${fm(b.total)} ج</span></div>${b.due > 0 ? `<div><span>الباقي على الفترة</span><span>${fm(b.due)}</span></div>` : ''}</div></div>
-      <div style="display:flex;gap:40px;font-size:12.5px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المسؤول</span></div>
+      <div style="display:flex;gap:40px;font-size:13px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المسؤول</span></div>
     </div>`, { crumb: `<a href="#customers">العملاء</a> / <a href="#customer/${id}">${esc(b.customer.name)}</a> / فاتورة مجمعة` });
 };
 
 /* ========== CUSTOMERS ========== */
 PAGES.customers = () => {
-  const s = S(), ms = E.monthStart(E.today());
-  const rows = s.partners.filter(p => p.type === 'customer' && match('cq', p.name, p.phone)).map(p => ({ p, ...E.partnerTotals(p.id), bal: E.partnerBalance(p.id), m: sumBy(s.docs.invoices.filter(v => v.customerId === p.id && v.date >= ms), v => v.total), last: s.docs.invoices.filter(v => v.customerId === p.id).slice(-1)[0] }));
-  page('العملاء', `<div class="bar">${searchBox('cq', 'ابحث بالاسم أو التليفون')}<span class="grow"></span><button class="btn" data-act="cust-import">استيراد من شيت</button><button class="btn p" data-act="partner-new" data-arg="customer">${ic('plus')} عميل جديد</button></div>
+  const s = S(), flowM = E.salesFlow({ from: E.monthStart(E.today()) });
+  const rows = s.partners.filter(p => p.type === 'customer' && match('cq', p.name, p.phone)).map(p => ({ p, ...E.partnerTotals(p.id), bal: E.partnerBalance(p.id), m: sumBy(flowM.filter(v => v.customerId === p.id), v => v.total), last: s.docs.invoices.filter(v => v.customerId === p.id).slice(-1)[0] }));
+  const cus = s.partners.filter(p => p.type === 'customer'), owe = cus.map(p => E.partnerBalance(p.id)).filter(v => v > 0);
+  page('العملاء', `${U.k4([['مديونيات العملاء', `${fm0(sumBy(owe, v => v))} <em>ج</em>`, 'كل العملاء'], ['مبيعات الشهر', `${fm0(sumBy(flowM, v => v.total))} <em>ج</em>`, 'بعد المرتجعات'], ['عدد العملاء', cus.length], ['عملاء عليهم فلوس', owe.length]])}<div class="bar">${searchBox('cq', 'ابحث بالاسم أو التليفون')}<span class="grow"></span><button class="btn" data-act="cust-import">استيراد من شيت</button><button class="btn p" data-act="partner-new" data-arg="customer">${ic('plus')} عميل جديد</button></div>
     <div class="card"><div class="bd">${table('cu', [{ t: 'العميل', f: r => `<b>${esc(r.p.name)}</b>` }, { t: 'النوع', f: r => r.p.kind === 'wholesale' ? '<span class="pill red">جملة</span>' : '<span class="pill yel">قطاعي</span>' }, { t: 'التعامل', f: r => r.p.terms === 'credit' ? 'آجل' : 'كاش' },
       { t: 'التليفون', f: r => `<span class="mono">${esc(r.p.phone)}</span>` }, { t: 'مشتريات الشهر', n: 1, f: r => fm(r.m) }, { t: 'آخر فاتورة', f: r => r.last ? df(r.last.date) : '—' }, { t: 'إجمالي الفواتير', n: 1, f: r => fm(r.billed) }, { t: 'اتحصل', n: 1, f: r => fm(r.settled) }, { t: 'عليه', n: 1, f: r => r.bal ? `<b style="color:var(--warn)">${fm(r.bal)}</b>` : '0.00' }], rows, { onRow: r => 'customer/' + r.p.id })}</div></div>`);
 };
 PAGES.customer = id => {
   if (!S().partners.some(x => x.id === id)) { U.go('customers'); return; }
-  const s = S(), p = E.partner(id), invs = s.docs.invoices.filter(v => v.customerId === id), ms = E.monthStart(E.today());
+  const s = S(), p = E.partner(id), invs = s.docs.invoices.filter(v => v.customerId === id), flow = E.salesFlow({}).filter(v => v.customerId === id), ms = E.monthStart(E.today());
   const st = E.partnerStatement(id);
-  const prod = {}; invs.forEach(v => v.lines.forEach(l => { prod[l.productId] = (prod[l.productId] || 0) + l.qty; }));
+  const prod = {}; flow.forEach(v => v.lines.forEach(l => { if (E.item(l.productId).unit === 'kg') prod[l.productId] = (prod[l.productId] || 0) + l.qty; }));
   page(esc(p.name), `<div class="kpis"><div class="kpi main"><small>الرصيد المستحق عليه</small><b>${fm0(E.partnerBalance(id))} <em>ج</em></b><span class="t">${p.terms === 'credit' ? 'عميل آجل' : 'عميل كاش'}</span></div>
-      <div class="kpi"><small>مشتريات الشهر</small><b>${fm0(sumBy(invs.filter(v => v.date >= ms), v => v.total))} <em>ج</em></b></div><div class="kpi"><small>إجمالي المشتريات</small><b>${fm0(sumBy(invs, v => v.total))} <em>ج</em></b><span class="t">${invs.length} فاتورة</span></div></div>
+      <div class="kpi"><small>مشتريات الشهر</small><b>${fm0(sumBy(flow.filter(v => v.date >= ms), v => v.total))} <em>ج</em></b></div><div class="kpi"><small>إجمالي المشتريات</small><b>${fm0(sumBy(flow, v => v.total))} <em>ج</em></b><span class="t">${invs.length} فاتورة</span></div></div>
     <div class="bar"><span class="grow"></span>${['owner', 'accountant', 'sales'].includes(U.role()) ? `<button class="btn p" data-act="sale-to" data-arg="${id}">${ic('plus')} بيع للعميل ده</button><button class="btn" data-act="rc-new" data-arg="${id}">${ic('cash')} تحصيل</button>` : ''}${U.waLink(p.phone)}${(p.branches || []).length ? `<button class="btn" data-act="bill-open" data-arg="${id}">${ic('bill')} فاتورة مجمعة للفروع</button>` : ''}<button class="btn" data-act="partner-edit" data-arg="${id}">تعديل البيانات</button></div>
-    <div class="grid g-main"><div class="card"><div class="hd"><h3>الفواتير</h3></div><div class="bd">${table('cinv', [{ t: 'الرقم', f: v => `<span class="mono">${esc(v.no)}</span>` }, { t: 'التاريخ', f: v => df(v.date) }, ...((p.branches || []).length ? [{ t: 'الفرع', f: v => esc(v.branchName || '') }] : []), { t: 'الأصناف', f: v => v.lines.map(l => `${esc(E.item(l.productId).name)} ${l.count}×${packName(l.packSize)}`).join('، ') }, { t: 'الدفع', f: v => E.payLabel(v.method) }, { t: 'الإجمالي', n: 1, f: v => `<b>${fm(v.total)}</b>` }], invs.slice().reverse(), { onRow: v => 'invoice/' + v.id })}</div></div>
-      <div class="card"><div class="hd"><h3>بيشتري إيه</h3><span class="sub">كجم</span></div><div class="bd">${hbars(Object.entries(prod).sort((a, b) => b[1] - a[1]).map(([k, q]) => ({ label: E.item(k).name, v: q })), v => kgf(v))}
+    <div class="grid g-main"><div class="card"><div class="hd"><h3>الفواتير</h3></div><div class="bd">${table('cinv', [{ t: 'الرقم', f: v => `<span class="mono">${esc(v.no)}</span>` }, { t: 'التاريخ', f: v => df(v.date) }, ...((p.branches || []).length ? [{ t: 'الفرع', f: v => esc(v.branchName || '') }] : []), { t: 'الأصناف', f: v => v.lines.map(l => lnText(l, l.count)).join('، ') }, { t: 'الدفع', f: v => E.payLabel(v.method) }, { t: 'الإجمالي', n: 1, f: v => `<b>${fm(v.total)}</b>` }], invs.slice().reverse(), { onRow: v => 'invoice/' + v.id })}</div></div>
+      <div class="card"><div class="hd"><h3>بيشتري إيه</h3><span class="sub">كجم</span></div><div class="bd">${hbars(Object.entries(prod).filter(([, q]) => q > 0).sort((a, b) => b[1] - a[1]).map(([k, q]) => ({ label: E.item(k).name, v: q })), v => kgf(v))}
         <div class="kv" style="margin-top:14px"><div><span>التليفون</span><b class="mono">${esc(p.phone || '—')}</b></div><div><span>رقم ضريبي</span><b>${esc(p.taxId || '—')}</b></div></div></div></div></div>
     ${(() => { const pr = p.prices || {}, rows = Object.entries(pr).map(([iid, v]) => ({ it: E.item(iid), v })), canP = ['owner', 'accountant'].includes(U.role());
       return `<div class="card"><div class="hd"><h3>قايمة أسعار العميل</h3><span class="sub">${rows.length ? 'الفاتورة بتاخد السعر ده لوحدها، وتقدر تغيّره وقت البيع' : 'بيتحاسب بأسعار ' + (p.kind === 'wholesale' ? 'الجملة' : 'القطاعي') + ' العادية'}</span>${canP ? `<div class="tools"><button class="btn sm p" data-act="cp-edit" data-arg="${id}">${ic('plus')} تعديل الأسعار</button></div>` : ''}</div><div class="bd">${rows.length ? table('cpr-' + id, [{ t: 'الصنف', f: r => esc(r.it.name) }, { t: 'سعره العادي', n: 1, f: r => fm(p.kind === 'wholesale' ? (r.it.priceWholesale || r.it.priceRetail) : r.it.priceRetail) }, { t: 'سعر العميل', n: 1, f: r => `<b>${fm(r.v)}</b> ${r.it.unit === 'pc' ? '<small>للقطعة</small>' : '<small>للكيلو</small>'}` }, ...(U.isOwner() ? [{ t: 'التكلفة والهامش', f: r => U.costSale(r.it, r.v, { short: true }) }] : [])], rows) : '<div class="empty">مفيش أسعار خاصة</div>'}</div></div>`; })()}
@@ -609,8 +624,8 @@ ACTS['cus-settle'] = () => modal('تسوية عهدة', `<div class="fgrid"><lab
   <label class="fld"><span>فلوس رجعت (ج)</span><input class="f" id="cs-b" type="number" min="0" step="0.01" value="0"></label><label class="fld"><span>رجعت في</span><select class="f" id="cs-m">${U.moneyOptions('cash', '1101')}</select></label>
   <label class="fld"><span>اتصرف على (ج)</span><input class="f" id="cs-s" type="number" min="0" step="0.01" value="0"></label><label class="fld"><span>نوع المصروف</span><select class="f" id="cs-x">${E.EXPENSE_ACCS.map(a => `<option value="${a}" ${a === '5302' ? 'selected' : ''}>${accName(a)}</option>`).join('')}</select></label></div>
   <label class="fld"><span>البيان</span><input class="f" id="cs-n"></label>`, { saveText: 'تسوية', save: async () => { await E.settleCustody({ date: val('cs-d'), name: val('cs-p'), back: toP(val('cs-b') || '0') || 0, method: val('cs-m'), spent: toP(val('cs-s') || '0') || 0, acc: val('cs-x'), memo: val('cs-n') }); toast('اتسوت العهدة', 'ok'); } });
-ACTS['rc-pick'] = () => modal('تحصيل من عميل', `<label class="fld"><span>العميل</span><select class="f" id="pk-c">${S().partners.filter(p => p.type === 'customer').map(p => `<option value="${p.id}">${esc(p.name)} · عليه ${fm(E.partnerBalance(p.id))}</option>`).join('')}</select></label>`, { saveText: 'التالي', save: async () => { const id = val('pk-c'); setTimeout(() => ACTS['rc-new'](id)); } });
-ACTS['py-pick'] = () => modal('سداد لمورد', `<label class="fld"><span>المورد</span><select class="f" id="pk-s">${S().partners.filter(p => p.type === 'supplier').map(p => `<option value="${p.id}">${esc(p.name)} · له ${fm(E.partnerBalance(p.id))}</option>`).join('')}</select></label>`, { saveText: 'التالي', save: async () => { const id = val('pk-s'); setTimeout(() => ACTS['pay-new'](id)); } });
+ACTS['rc-pick'] = () => !S().partners.some(p => p.type === 'customer') ? toast('لسه مفيش عملاء', 'bad') : modal('تحصيل من عميل', `<label class="fld"><span>العميل</span><select class="f" id="pk-c">${S().partners.filter(p => p.type === 'customer').map(p => `<option value="${p.id}">${esc(p.name)} · عليه ${fm(E.partnerBalance(p.id))}</option>`).join('')}</select></label>`, { saveText: 'التالي', save: async () => { const id = val('pk-c'); setTimeout(() => ACTS['rc-new'](id)); } });
+ACTS['py-pick'] = () => !S().partners.some(p => p.type === 'supplier') ? toast('ضيف مورد الأول من شاشة الموردين', 'bad') : modal('سداد لمورد', `<label class="fld"><span>المورد</span><select class="f" id="pk-s">${S().partners.filter(p => p.type === 'supplier').map(p => `<option value="${p.id}">${esc(p.name)} · له ${fm(E.partnerBalance(p.id))}</option>`).join('')}</select></label>`, { saveText: 'التالي', save: async () => { const id = val('pk-s'); setTimeout(() => ACTS['pay-new'](id)); } });
 ACTS['ct-new'] = () => modal('تحويل بين الحسابات', `<div class="fgrid"><label class="fld"><span>من</span><select class="f" id="ct-f">${U.moneyOptions('move', '1101')}</select></label><label class="fld"><span>إلى</span><select class="f" id="ct-t">${U.moneyOptions('move', '1106', U.moneyAccs('move').filter(c => !['1103', '1104'].includes(c)))}</select></label><label class="fld"><span>المبلغ (ج)</span><input class="f" id="ct-a" type="number" min="0" step="0.01"></label><label class="fld"><span>التاريخ</span><input class="f" id="ct-d" type="date" value="${E.today()}" max="${E.today()}"></label></div>`,
   { saveText: 'تحويل', save: async () => { await E.cashTransfer({ date: val('ct-d'), from: val('ct-f'), to: val('ct-t'), amount: toP(val('ct-a')) }); toast('اتحول', 'ok'); } });
 
@@ -622,7 +637,8 @@ PAGES.expenses = () => {
   const months = []; const first = s.journal[0] ? s.journal[0].date : E.today();
   for (let m = first.slice(0, 7); E.monthEnd(m + '-01') < E.today(); m = E.addDays(E.monthEnd(m + '-01'), 1).slice(0, 7)) months.push(m);
   const missing = months.filter(m => !s.docs.depreciation.some(d => d.month === m));
-  page('المصروفات والإهلاك', `<div class="bar">${periodBar('ex', p.k)}<span class="grow"></span><button class="btn p" data-act="ex-new">${ic('plus')} مصروف جديد</button></div>
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
+  page('المصروفات والإهلاك', `${U.k4([['إجمالي المصروفات', `${fm0(sumBy(rows, x => x.amount))} <em>ج</em>`, p.label], ['عدد المصروفات', rows.length], ['أكبر بند', top ? `${fm0(top[1])} <em>ج</em>` : '—', top ? accName(top[0]) : ''], ['الإهلاك الشهري', `${fm0(E.monthlyDepreciation(s))} <em>ج</em>`]])}<div class="bar">${periodBar('ex', p.k)}<span class="grow"></span><button class="btn p" data-act="ex-new">${ic('plus')} مصروف جديد</button></div>
     <div class="grid g-main"><div class="card"><div class="bd">${table('ex', [{ t: 'الرقم', f: x => `<span class="mono">${esc(x.no)}</span>` }, { t: 'التاريخ', f: x => df(x.date) }, { t: 'النوع', f: x => accName(x.acc) }, { t: 'البيان', f: x => esc(x.memo) }, { t: 'الدفع', f: x => E.methodName(x.method) }, { t: 'المبلغ', n: 1, f: x => `<b>${fm(x.amount)}</b>` }, { t: 'بواسطة', f: x => esc(E.userName(x.by)) }], rows,
       { foot: `<tr class="tot"><td colspan="5">الإجمالي</td><td class="n">${fm(sumBy(rows, x => x.amount))}</td><td></td></tr>` })}</div></div>
       <div class="card"><div class="hd"><h3>حسب النوع</h3></div><div class="bd">${hbars(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([a, v]) => ({ label: accName(a), v })), v => fm0(v))}</div></div></div>
@@ -642,7 +658,7 @@ PAGES.journal = () => {
   const s = S(), p = period('jr', 'month'), ty = U.FILTER.jt || '';
   const rows = s.journal.filter(j => j.date >= p.from && j.date <= p.to && (!ty || j.type === ty) && match('jq', j.no, j.memo) && hidMain(j)).slice().reverse();
   const open = U.FILTER.jopen;
-  const tr = rows.slice(0, 200).map(j => `<tr class="click" data-act="jopen" data-arg="${j.id}"><td class="mono">${esc(j.no)}</td><td>${df(j.date)}</td><td><span class="pill mut">${JT[j.type] || j.type}</span></td><td>${tx(j.memo)}</td><td class="n">${fm(j.total)}</td><td>${esc(E.userName(j.by))}</td><td><span class="pill ok">متوازن</span></td></tr>
+  const tr = rows.slice(0, 200).map(j => `<tr class="click" tabindex="0" data-act="jopen" data-arg="${j.id}"><td class="mono">${esc(j.no)}</td><td>${df(j.date)}</td><td><span class="pill mut">${JT[j.type] || j.type}</span></td><td>${tx(j.memo)}</td><td class="n">${fm(j.total)}</td><td>${esc(E.userName(j.by))}</td><td><span class="pill ok">متوازن</span></td></tr>
     ${open === j.id ? `<tr><td colspan="7" style="background:var(--glass2)"><table class="t"><thead><tr><th>الحساب</th><th>الطرف</th><th class="n">مدين</th><th class="n">دائن</th></tr></thead><tbody>${j.lines.map(l => `<tr><td><span class="mono">${l.acc}</span> ${esc(accName(l.acc))}</td><td>${l.partner ? esc(E.partner(l.partner).name) : ''}</td><td class="n">${l.dr ? fm(l.dr) : ''}</td><td class="n">${l.cr ? fm(l.cr) : ''}</td></tr>`).join('')}<tr class="tot"><td colspan="2">الإجمالي</td><td class="n">${fm(sumBy(j.lines, l => l.dr))}</td><td class="n">${fm(sumBy(j.lines, l => l.cr))}</td></tr></tbody></table></td></tr>` : ''}`).join('');
   page('القيود اليومية', `<div class="note info">القيود بتتعمل تلقائي من العمليات، ومحدش بيكتبها بإيده. ممنوع المسح، والتصحيح بيتعمل بقيد عكسي.</div>
     <div class="bar">${periodBar('jr', p.k)}<select class="f" id="j-t" style="width:auto"><option value="">كل الأنواع</option>${Object.entries(JT).map(([k, n]) => `<option value="${k}" ${ty === k ? 'selected' : ''}>${n}</option>`).join('')}</select>${searchBox('jq', 'ابحث في البيان أو الرقم')}</div>
@@ -687,9 +703,10 @@ PAGES.reports = () => {
   const tb = tabs('rp', [['is', 'قائمة الدخل'], ['bs', 'الميزانية'], ['ma', 'حساب التشغيل والمتاجرة'], ['tb', 'ميزان المراجعة'], ['chk', 'فحص الدقة']], 'is');
   const p = period('rp', 'month');
   const row = (l, v, cls = '', indent = 0) => `<tr class="${cls}"><td style="padding-inline-start:${10 + indent * 22}px">${l}</td><td class="n">${v == null ? '' : fm(v)}</td></tr>`;
-  let body = '';
+  let body = '', top = ''; const g = v => `${fm0(v)} <em>ج</em>`;
   if (tb.cur === 'is') {
     const r = E.incomeStatement(p);
+    top = U.k4([[r.net >= 0 ? 'صافي الربح' : 'صافي الخسارة', g(Math.abs(r.net)), 'بعد كل المصروفات'], ['صافي الإيرادات', g(r.revenue)], ['مجمل الربح', g(r.gross), `هامش ${pct(r.gross, r.revenue)}`], ['إجمالي المصروفات', g(r.opex)]]);
     body = `<table class="t fs"><tbody>${row('الإيرادات', null, 'sec')}${row('مبيعات جملة (مطاعم ومحلات)', r.wholesale, '', 1)}${row('مبيعات قطاعي (أفراد)', r.retail, '', 1)}${r.delivery ? row('إيراد التوصيل', r.delivery, '', 1) : ''}${r.other.filter(x => x.amount).map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('صافي الإيرادات', r.revenue, 'tot')}
       ${row('(−) تكلفة البضاعة المباعة', r.cogs, '', 1)}${row(`مجمل الربح · هامش ${pct(r.gross, r.revenue)}`, r.gross, 'tot')}
       ${row('مصروفات المصنع', null, 'sec')}${r.factory.map(x => row(accName(x.code), x.amount, '', 1)).join('')}
@@ -700,6 +717,7 @@ PAGES.reports = () => {
       <div class="crumb" style="margin-top:8px">الأجور والكهربا مش داخلة في تكلفة التشغيلة (حسب الاتفاق)، فبتظهر هنا كمصروفات مصنع. والإهلاك بيتسجل آخر كل شهر.</div>`;
   } else if (tb.cur === 'bs') {
     const r = E.balanceSheet({ asOf: p.to });
+    top = U.k4([['إجمالي الأصول', g(r.assets)], ['إجمالي الخصوم', g(r.liabT)], ['إجمالي حقوق الملكية', g(r.equityT)]]);
     body = `<div class="grid g2"><table class="t fs"><tbody>${row('الأصول الثابتة', null, 'sec')}${r.fixed.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('(−) مجمع الإهلاك', -r.dep, '', 1)}${row('صافي الأصول الثابتة', r.fixedNet, 'tot')}
       ${row('الأصول المتداولة', null, 'sec')}${r.current.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('إجمالي الأصول المتداولة', r.currentT, 'tot')}<tr class="tot"><td style="font-size:16px">إجمالي الأصول</td><td class="n" style="font-size:16px">${fm(r.assets)}</td></tr></tbody></table>
       <table class="t fs"><tbody>${row('الخصوم المتداولة', null, 'sec')}${r.liab.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('القروض', null, 'sec')}${r.loans.map(x => row(accName(x.code), x.amount, '', 1)).join('')}${row('إجمالي الخصوم', r.liabT, 'tot')}
@@ -725,7 +743,7 @@ PAGES.reports = () => {
     body = `<div class="list">${c.map(x => `<div class="li"><span class="pill ${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓ سليم' : '✗ فرق'}</span><div class="x"><b>${esc(x.name)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</div></div>`).join('')}</div>
       <div class="crumb" style="margin-top:8px">الفحص ده بيتعمل على كل البيانات في كل مرة: بيطابق دفتر الأستاذ مع المخازن والتشغيلات وكشوف حساب العملاء والموردين.</div>`;
   }
-  page('القوائم المالية', `<div class="bar">${tb.html}</div>${tb.cur !== 'chk' ? `<div class="bar">${periodBar('rp', p.k)}<span class="crumb">${tb.cur === 'bs' ? 'لحد ' + df(p.to) : 'من ' + df(p.from) + ' لحد ' + df(p.to)}</span><span class="grow"></span><button class="btn" data-act="print">${ic('print')} طباعة</button></div>` : ''}<div class="card"><div class="bd">${body}</div></div>`);
+  page('القوائم المالية', `<div class="bar">${tb.html}</div>${tb.cur !== 'chk' ? `<div class="bar">${periodBar('rp', p.k)}<span class="crumb">${tb.cur === 'bs' ? 'لحد ' + df(p.to) : 'من ' + df(p.from) + ' لحد ' + df(p.to)}</span><span class="grow"></span><button class="btn" data-act="print">${ic('print')} طباعة</button></div>` : ''}${top}<div class="card"><div class="bd">${body}</div></div>`);
 };
 
 /* ========== ADMIN ========== */
@@ -739,27 +757,26 @@ PAGES.audit = () => {
 };
 PAGES.users = () => {
   const s = S(), live = U.LIVE;
-  const ACC = { home: U.ALL, batches: ['owner', 'supervisor', 'accountant'], worker: ['owner', 'supervisor', 'worker', 'packer'], cutting: ['owner', 'supervisor', 'storekeeper', 'accountant'], stock: ['owner', 'storekeeper', 'supervisor', 'accountant', 'sales'], purchases: ['owner', 'storekeeper', 'accountant'], invoices: ['owner', 'sales', 'accountant'], customers: ['owner', 'sales', 'accountant'], items: ['owner', 'storekeeper', 'sales', 'accountant', 'supervisor'], treasury: ['owner', 'accountant'], reports: ['owner', 'accountant'], opening: ['owner', 'accountant'], audit: ['owner', 'accountant'], settings: ['owner'] };
-  const pages = [['home', 'الرئيسية'], ['batches', 'التشغيلات'], ['worker', 'شاشة العامل'], ['cutting', 'تشغيلات الجزارة'], ['stock', 'المخزون'], ['purchases', 'المشتريات'], ['invoices', 'الفواتير'], ['customers', 'العملاء'], ['items', 'الأصناف'], ['treasury', 'الخزنة'], ['reports', 'القوائم المالية'], ['opening', 'أرصدة البداية'], ['audit', 'سجل الحركات'], ['settings', 'الإعدادات']];
   const cols = [{ t: 'الاسم', f: u => `<span style="display:inline-flex;gap:10px;align-items:center">${U.avatar(u, 'av-sm')}<b>${esc(u.name)}</b></span>` }, { t: 'اسم الدخول', f: u => `<span class="mono">${esc(u.username || '—')}</span>` }, { t: 'الدور', f: u => E.ROLES[u.role].name }, { t: 'الحالة', f: u => u.active === false ? '<span class="pill bad">موقوف</span>' : '<span class="pill ok">شغال</span>' }];
   cols.push({ t: '', f: u => live ? (u.id === s.currentUser ? `<span class="pill red">حسابك</span> <button class="btn sm" data-act="usr-pw" data-arg="${u.id}">غيّر الباسورد</button>` : `<button class="btn sm" data-act="usr-edit" data-arg="${u.id}">تعديل</button> <button class="btn sm" data-act="usr-pw" data-arg="${u.id}">باسورد جديد</button>`) : (u.id === s.currentUser ? '<span class="pill red">الحساب الحالي</span>' : `<button class="btn sm" data-act="as-user" data-arg="${u.id}">جرّب كـ ${esc(u.name)}</button>`) });
   if (live) setTimeout(loadRequests);
   page('المستخدمين والصلاحيات', `${live ? '<div id="req-box"></div>' : ''}<div class="card"><div class="hd"><h3>المستخدمين</h3><span class="sub">${live ? 'كل واحد يدخل باسم المستخدم والباسورد بتوعه' : 'في نسخة التدريب جرّب أي حساب من "جرّب كـ" فوق'}</span>${live ? `<div class="tools"><button class="btn p" data-act="usr-new">${ic('plus')} مستخدم جديد</button></div>` : ''}</div><div class="bd">${table('us', cols, s.users)}</div></div>
-    <div class="card"><div class="hd"><h3>مين يشوف إيه</h3></div><div class="bd"><div class="tw"><table class="t"><thead><tr><th>الشاشة</th>${Object.values(E.ROLES).map(r => `<th>${r.name}</th>`).join('')}</tr></thead><tbody>${pages.map(([k, n]) => `<tr><td>${n}</td>${Object.keys(E.ROLES).map(r => `<td>${ACC[k].includes(r) ? '<span class="pill ok">✓</span>' : '<span style="color:var(--muted)">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="card"><div class="hd"><h3>مين يشوف إيه</h3><span class="sub">حسب الدور. اللي متحدد له شاشات باسمه بيمشي على شاشاته هو</span><div class="tools"><button class="btn sm" data-go="access">غيّر الصلاحيات</button></div></div><div class="bd"><div class="tw"><table class="t"><thead><tr><th>الشاشة</th>${['owner', ...ACC_ROLES].map(r => `<th>${E.ROLES[r].name}</th>`).join('')}</tr></thead><tbody>${accRows().map(x => `<tr><td>${x.t}</td>${['owner', ...ACC_ROLES].map(r => `<td>${r === 'owner' || roleDefault(r, x) ? '<span class="pill ok">✓</span>' : '<span style="color:var(--muted)">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <ul class="crumb" style="margin:10px 0 0;padding-inline-start:18px"><li>العامل بيصرف بس، ومينفعش يعدّل بعد التأكيد. التصحيح بطلب، والمالك بس اللي يوافق.</li><li>تعديل الأسعار والأصناف والإعدادات والمستخدمين للمالك بس.</li><li>المشرف والعامل والمبيعات مش بيشوفوا التكاليف والأرباح في الشاشات.</li></ul></div></div>`);
 };
 async function loadRequests() {
   const box = document.getElementById('req-box'); if (!box) return;
-  const { data } = await U.sb().from('profiles').select('*').eq('role', 'pending').order('created_at');
+  const { data, error } = await U.sb().from('profiles').select('*').eq('role', 'pending').order('created_at');
   if (!document.getElementById('req-box')) return;
+  if (error) { box.innerHTML = '<div class="note bad">طلبات الحسابات متحملتش. حدّث الصفحة وجرّب تاني.</div>'; return; }
   if (!data || !data.length) { box.innerHTML = ''; return; }
   const roleSel = id => `<select class="f" id="rr-${id}" style="width:auto;min-width:170px">${roleChoices('sales')}</select>`;
-  box.innerHTML = `<div class="card" style="border-color:var(--red)"><div class="hd"><h3>طلبات الحسابات</h3><span class="sub">${data.length} طلب · اختار الصلاحية ودوس قبول</span></div><div class="bd"><div class="list">${data.map(p => `<div class="li" style="flex-wrap:wrap;gap:10px"><div class="x" style="min-width:180px"><b>${esc(p.name)}</b> <span class="mono">${esc(p.username)}</span><small>${esc(p.phone || '')} · ${p.active ? '<span class="pill warn">اتقبل ومستني صلاحية</span>' : '<span class="pill info">طلب جديد</span>'}</small></div>${roleSel(p.user_id)}<button class="btn sm p" data-act="rq-ok" data-arg="${p.user_id}">${p.active ? 'حدد الصلاحية' : 'قبول بالصلاحية دي'}</button>${p.active ? '' : `<button class="btn sm dan" data-act="rq-no" data-arg="${p.user_id}">رفض</button>`}</div>`).join('')}</div></div></div>`;
+  box.innerHTML = `<div class="card" style="border-color:var(--red)"><div class="hd"><h3>طلبات الحسابات</h3><span class="sub">${data.length} طلب · اختار الصلاحية ودوس قبول</span></div><div class="bd"><div class="list">${data.map(p => `<div class="li" style="flex-wrap:wrap;gap:10px"><div class="x" style="min-width:180px"><b>${esc(p.name)}</b> <span class="mono">${esc(p.username)}</span><small>${esc(p.phone || '')} · ${p.active ? '<span class="pill warn">اتقبل ومستني صلاحية</span>' : '<span class="pill info">طلب جديد</span>'}</small></div>${roleSel(p.user_id)}<button class="btn sm p" data-act="req-ok" data-arg="${p.user_id}">${p.active ? 'حدد الصلاحية' : 'قبول بالصلاحية دي'}</button>${p.active ? '' : `<button class="btn sm dan" data-act="req-no" data-arg="${p.user_id}">رفض</button>`}</div>`).join('')}</div></div></div>`;
 }
 const approveReq = id => run(async () => { await U.api('approveRequest', { id, role: val('rr-' + id) }); await reloadLive(); await U.countRequests(); }, 'اتقبل واتحددت الصلاحية');
-ACTS['rq-ok'] = id => { if (val('rr-' + id) !== 'owner') return approveReq(id); const role = val('rr-' + id);
+ACTS['req-ok'] = id => { if (val('rr-' + id) !== 'owner') return approveReq(id); const role = val('rr-' + id);
   modal('صلاحية أدمن', '<div class="note bad">الأدمن بيشوف ويعدّل <b>كل حاجة</b>: الأسعار، والحسابات، والمستخدمين، والإعدادات، وتصفير الحسابات. اديها لحد واثق فيه بس.</div>', { saveText: 'أيوه، اديله أدمن', save: async () => { await U.api('approveRequest', { id, role }); await reloadLive(); await U.countRequests(); toast('اتقبل كأدمن', 'ok'); } }); };
-ACTS['rq-no'] = id => modal('رفض الطلب', '<div class="note bad">الحساب هيتمسح، ولو حب يطلب تاني يقدر.</div>', { saveText: 'رفض', save: async () => { await U.api('rejectRequest', { id }); await reloadLive(); await U.countRequests(); toast('اترفض الطلب', 'ok'); } });
+ACTS['req-no'] = id => modal('رفض الطلب', '<div class="note bad">الحساب هيتمسح، ولو حب يطلب تاني يقدر.</div>', { saveText: 'رفض', save: async () => { await U.api('rejectRequest', { id }); await reloadLive(); await U.countRequests(); toast('اترفض الطلب', 'ok'); } });
 ACTS['as-user'] = id => { E.setUser(id); toast('دخلت كـ ' + E.me().name); location.hash = '#' + (E.me().role === 'worker' ? 'worker' : 'home'); U.render(); };
 // every assignable role; "pending" is a state, not a choice
 function roleChoices(sel) { return Object.entries(E.ROLES).filter(([k]) => k !== 'pending').map(([k, r]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'owner' ? 'أدمن · كل الصلاحيات' : r.name}</option>`).join(''); }
@@ -847,7 +864,7 @@ ACTS['st-save'] = () => run(async () => {
   if (U.LIVE && tk) await U.api('setTelegramToken', { token: tk });
   return E.updateSettings({ issueLimitKg: toI(val('st-l')), telegram: document.getElementById('st-tg').checked, tgToken: U.LIVE ? '' : tk, tgChat: val('st-ch'), company: { name: val('st-n'), address: val('st-a'), phone: val('st-p'), taxId: val('st-t') } });
 }, 'اتحفظت الإعدادات');
-ACTS['tg-test'] = async () => { try { if (U.LIVE) { const tk = val('st-tk').trim(); if (tk) await U.api('setTelegramToken', { token: tk }); await U.api('testTelegram', { chat: val('st-ch').trim() }); } else await U.testTelegram(val('st-tk').trim(), val('st-ch').trim()); toast('وصلت رسالة التجربة ✓', 'ok'); } catch (e) { toast('تليجرام: ' + e.message, 'bad'); } };
+ACTS['tg-test'] = async () => { try { if (U.LIVE) { const tk = val('st-tk').trim(); if (tk) await U.api('setTelegramToken', { token: tk }); await U.api('testTelegram', { chat: val('st-ch').trim() }); } else await U.testTelegram(val('st-tk').trim(), val('st-ch').trim()); toast('وصلت رسالة التجربة ✓', 'ok'); } catch (e) { toast('تليجرام: ' + U.safeMsg(e.message, 'مفيش اتصال'), 'bad'); } };
 ACTS['tg-link'] = async () => {
   try {
     const r = await U.api('tgLinkCode', {}); const link = `https://t.me/${r.result.bot}?start=${r.result.code}`;
