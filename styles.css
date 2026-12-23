@@ -1396,3 +1396,8 @@ html{-webkit-tap-highlight-color:transparent}
 }
 @media screen and (max-width:400px){.inv{padding:18px 10px}.inv table{font-size:12px}.inv td,.inv th{padding:6px 3px}.bu-doc td,.bu-doc th{padding:6px 1px}.bu-doc td.no-print .btn{padding-inline:7px}}
 @media (max-width:360px){.kpi{padding:12px}.kpi b{font-size:18px}}
+
+/* ---------- phone top bar clear of the clock (2026-12-23) ---------- */
+@media (max-width:860px){.top{margin-top:calc(env(safe-area-inset-top,0px) + 8px)}}
+/* the installed iPhone app reports no notch space and iOS blurs the first strip under the clock, so the bar starts lower there */
+@supports (-webkit-touch-callout:none){@media (max-width:860px) and (display-mode:standalone){.top{margin-top:calc(env(safe-area-inset-top,0px) + 18px)}}}
