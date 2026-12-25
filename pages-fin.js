@@ -859,6 +859,72 @@ PAGES.settings = () => {
     <div class="card"><div class="hd"><h3>البيانات</h3></div><div class="bd bar"><button class="btn p" data-act="st-xlsx-all">${ic('download')} نزّل كل حاجة Excel</button><button class="btn" data-act="st-export">تنزيل نسخة احتياطية (JSON)</button>${U.LIVE ? '<span class="crumb">السيرفر كمان بيحفظ نسخة كاملة كل يوم تلقائي.</span>' : '<button class="btn dan" data-act="st-reset">إعادة البيانات التجريبية من الأول</button>'}</div></div>`);
   if (U.LIVE) setTimeout(loadViewers);
 };
+/* ========== CHANNELS: link the WhatsApp number and its bot from here (owner only; the token goes to the server and never comes back) ========== */
+let WA_DEMO = { linked: false };
+async function waApi(op, a) { // the training copy has no server: it plays the same steps on made-up data
+  if (U.LIVE) return (await U.api(op, a || {})).result;
+  if (op === 'waCheck' || op === 'waLink') {
+    if (!/^\d{8,25}$/.test(a.phoneId)) throw new Error('رقم التعريف لازم يكون أرقام بس');
+    if (!/^\d{8,25}$/.test(a.wabaId)) throw new Error('رقم حساب واتساب لازم يكون أرقام بس');
+    if (op === 'waLink') WA_DEMO = { linked: true, state: 'ok', name: 'Boom Meat', number: '+20 10 0000 0000', quality: 'GREEN', botOn: true, lastIn: Date.now() - 300000 };
+    return { name: 'Boom Meat', number: '+20 10 0000 0000', quality: 'GREEN', needPin: false, elsewhere: false };
+  }
+  if (op === 'waBot') WA_DEMO.botOn = a.on;
+  if (op === 'waUnlink') WA_DEMO = { linked: false };
+  return { ...WA_DEMO };
+}
+const WA_STATE = { ok: ['ok', 'متوصل', ''], relink: ['bad', 'محتاج إعادة ربط', 'المفتاح وقف أو صلاحيته اتشالت، والبوت مش بيرد. دوس «اربطه تاني» وحط مفتاح جديد.'], hook: ['bad', 'الرسايل مش واصلة للبوت', 'الرقم متوجه لمكان تاني. دوس «اربطه تاني» عشان يرجع لهنا.'],
+  number: ['warn', 'الرقم مش مفعّل', 'ميتا موقفة الرقم أو لسه مفعّلتوش. دوس «اربطه تاني»، ولو فضل كده راجعه من WhatsApp Manager.'], unknown: ['warn', 'مش قادرين نتأكد دلوقتي', 'ميتا مردتش علينا. الربط محفوظ زي ما هو، حدّث بعد شوية.'] };
+const WA_Q = { GREEN: 'عالية', YELLOW: 'متوسطة', RED: 'ضعيفة' };
+const waAgo = ms => {
+  const m = Math.max(0, Math.floor((Date.now() - ms) / 60000)), [n, one, two, few, en] = m < 60 ? [m, 'دقيقة', 'دقيقتين', 'دقايق', 'min'] : m < 1440 ? [Math.floor(m / 60), 'ساعة', 'ساعتين', 'ساعات', 'h'] : [Math.floor(m / 1440), 'يوم', 'يومين', 'أيام', 'd'];
+  if (document.documentElement.lang === 'en') return m ? `${n} ${en} ago` : 'just now';
+  return !m ? 'دلوقتي' : n === 1 ? 'من ' + one : n === 2 ? 'من ' + two : `من ${n} ${n <= 10 ? few : one}`;
+};
+PAGES.channels = () => {
+  page('الربط', `<div class="card ch"><div class="hd"><span class="ch-ic">${ic('whatsapp')}</span><h3>واتساب</h3><span class="tools" id="wa-st"></span></div><div class="bd" id="wa-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></div>`);
+  setTimeout(loadWa);
+};
+async function loadWa() {
+  if (!document.getElementById('wa-box')) return;
+  let w, err = ''; try { w = await waApi('waStatus'); } catch (e) { err = U.safeMsg(e.message); }
+  const box = document.getElementById('wa-box'), st = document.getElementById('wa-st'); if (!box) return;
+  if (err) { box.innerHTML = `<div class="note bad">${esc(err)}</div><div class="bar" style="margin-top:12px"><button class="btn" data-act="wa-refresh">جرّب تاني</button></div>`; return; }
+  if (!w.linked) {
+    st.innerHTML = '<span class="chip">مش متوصل</span>';
+    box.innerHTML = `<p class="ch-lead">اربط رقم الواتساب، والبوت يرد على العملاء ويسجّل طلباتهم هنا في «طلبات واتساب».</p><div class="bar"><button class="btn p lg" data-act="wa-link">${ic('plugs')} اربط واتساب</button></div>`;
+    return;
+  }
+  const [tone, label, tip] = WA_STATE[w.state] || WA_STATE.unknown;
+  st.innerHTML = `<span class="chip ch-${tone}"><i aria-hidden="true"></i>${label}</span>`;
+  box.innerHTML = `${tip ? `<div class="note ${tone}" style="margin-bottom:14px">${tip}</div>` : ''}
+    <dl class="ch-dl"><div><dt>اسم الرقم</dt><dd>${esc(w.name || '—')}</dd></div><div><dt>الرقم</dt><dd dir="ltr">${esc(w.number || '—')}</dd></div>
+      <div><dt>جودة الرقم</dt><dd>${WA_Q[w.quality] || 'لسه متحددتش'}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.lastIn ? waAgo(w.lastIn) : 'لسه مفيش'}</dd></div></dl>
+    <label class="ch-bot"><span><b>البوت بيرد على العملاء</b><small>${w.botOn ? 'شغال' : 'متوقف: الرسايل بتوصل ومحدش بيرد عليها'}</small></span><input type="checkbox" role="switch" class="ch-sw" id="wa-bot" ${w.botOn ? 'checked' : ''}></label>
+    <div class="bar">${w.state === 'ok' ? `<a class="btn p" href="https://wa.me/${esc(String(w.number || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">${ic('send')} جرّب البوت</a>` : '<button class="btn p" data-act="wa-link">اربطه تاني</button>'}
+      <button class="btn" data-act="wa-refresh">حدّث الحالة</button>${w.state === 'ok' ? '<button class="btn" data-act="wa-link">غيّر الرقم</button>' : ''}<button class="btn dan" data-act="wa-unlink">افصل الرقم</button></div>`;
+  document.getElementById('wa-bot').onchange = async e => {
+    const el = e.target, on = el.checked; el.disabled = true;
+    try { await waApi('waBot', { on }); toast(on ? 'البوت اشتغل ✓' : 'البوت وقف', 'ok'); } catch (x) { toast(U.safeMsg(x.message), 'bad'); }
+    loadWa();
+  };
+}
+ACTS['wa-refresh'] = () => loadWa();
+ACTS['wa-link'] = () => modal('اربط واتساب', `<div class="note info">البيانات دي من صفحة تطبيقك في ميتا: WhatsApp ثم API Setup. المفتاح يكون دايم (System User) عشان ميقفش بعد يوم.</div>
+    <label class="fld"><span>رقم التعريف (Phone number ID)</span><input class="f" id="wa-p" dir="ltr" inputmode="numeric" autocomplete="off"></label>
+    <label class="fld"><span>رقم حساب واتساب (WhatsApp Business Account ID)</span><input class="f" id="wa-w" dir="ltr" inputmode="numeric" autocomplete="off"></label>
+    <label class="fld"><span>المفتاح (Access token)</span><input class="f" id="wa-t" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label>
+    <div class="crumb">المفتاح بيتحفظ على السيرفر بس، ومش بيظهر تاني في أي شاشة.</div>`, { saveText: 'اتأكد من الرقم', save: async () => {
+  const d = { phoneId: val('wa-p').trim(), wabaId: val('wa-w').trim(), token: val('wa-t').trim() };
+  if (!d.phoneId || !d.wabaId || !d.token) throw new Error('املا الخانات التلاتة');
+  const n = await waApi('waCheck', d);
+  modal('ده الرقم الصح؟', `<dl class="ch-dl"><div><dt>اسم الرقم</dt><dd>${esc(n.name || '—')}</dd></div><div><dt>الرقم</dt><dd dir="ltr">${esc(n.number || '—')}</dd></div></dl>
+    ${n.elsewhere ? '<div class="note bad">الرقم ده متوصل بنظام تاني دلوقتي. لو كملت، رسايله هتيجي هنا بس.</div>' : ''}
+    ${n.needPin ? '<label class="fld"><span>الرقم السري للتحقق بخطوتين (٦ أرقام)</span><input class="f" id="wa-pin" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off"></label><div class="crumb">الرقم لسه مش مفعّل. لو عليه رقم سري قبل كده اكتبه، ولو مفيش اختار رقم جديد واحتفظ بيه.</div>' : ''}
+    <div class="crumb">بعد الربط، أي رسالة على الرقم ده هيرد عليها البوت.</div>`, { saveText: 'أيوه، اربطه', save: async () => { await waApi('waLink', { ...d, pin: val('wa-pin').trim() }); toast('الواتساب اتوصل ✓', 'ok'); } });
+  return false; // the second window took this one's place
+} });
+ACTS['wa-unlink'] = () => modal('افصل الرقم', '<div class="note bad">البوت هيبطل يرد، ورسايل الطلبات مش هتتبعت للعملاء. الطلبات المسجلة بتفضل زي ما هي.</div>', { saveText: 'افصله', save: async () => { await waApi('waUnlink'); toast('الرقم اتفصل', 'ok'); } });
 ACTS['st-save'] = () => run(async () => {
   const tk = val('st-tk').trim();
   if (U.LIVE && tk) await U.api('setTelegramToken', { token: tk });

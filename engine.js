@@ -2183,8 +2183,8 @@ function branchBill({ customerId, from, to }) {
 const SCREEN_ROLES = { home: ['accountant', 'storekeeper', 'supervisor', 'sales'], alerts: ['accountant', 'storekeeper', 'supervisor', 'sales'], batches: ['supervisor', 'accountant'], worker: ['supervisor', 'worker', 'packer'],
   cutting: ['supervisor', 'storekeeper', 'accountant'], stock: ['storekeeper', 'supervisor', 'accountant', 'sales'], purchases: ['storekeeper', 'accountant'], suppliers: ['storekeeper', 'accountant'], orders: ['sales', 'accountant'], reviews: ['sales', 'accountant'],
   invoices: ['sales', 'accountant'], products: ['storekeeper', 'supervisor', 'sales', 'accountant'], customers: ['sales', 'accountant'], items: ['storekeeper', 'sales', 'accountant', 'supervisor'], treasury: ['accountant'], staff: ['accountant'],
-  expenses: ['accountant'], journal: ['accountant'], coa: ['accountant'], reports: [], opening: ['accountant'], flow: ['accountant', 'storekeeper', 'supervisor', 'sales'], requests: [], audit: ['accountant'], users: [], access: [], settings: [] };
-const SCREEN_LOCKED = ['users', 'access', 'settings'], MONEY_SCREENS = ['treasury', 'staff', 'expenses', 'journal', 'coa', 'reports', 'opening', 'audit', 'requests'];
+  expenses: ['accountant'], journal: ['accountant'], coa: ['accountant'], reports: [], opening: ['accountant'], flow: ['accountant', 'storekeeper', 'supervisor', 'sales'], requests: [], audit: ['accountant'], users: [], access: [], settings: [], channels: [] };
+const SCREEN_LOCKED = ['users', 'access', 'settings', 'channels'], MONEY_SCREENS = ['treasury', 'staff', 'expenses', 'journal', 'coa', 'reports', 'opening', 'audit', 'requests'];
 function screensOf(st, user) { // the screens this account can open (never the owner-only ones for anyone else)
   const role = user.role, set = (st.settings && st.settings.access) || {}, own = ((st.settings && st.settings.userAccess) || {})[user.id];
   if (role === 'owner') return Object.keys(SCREEN_ROLES);
