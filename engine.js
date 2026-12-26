@@ -1304,7 +1304,7 @@ function orderStatus(phone) {
   return orders().filter(o => o.phone === n).slice(-3).map(o => ({ no: o.no, status: o.status, total: egpOf(orderGrand(o)), delivered: !!o.deliveredAt, out: !!o.outAt, at: o.at, reason: o.reason || '' }));
 }
 function olog(o, action, note) { (o.log || (o.log = [])).push({ at: stamp(today()), by: S.currentUser, action, note: String(note || '').slice(0, 200) }); if (o.log.length > 100) o.log.splice(0, o.log.length - 100); }
-function placeOrder({ phone, name, address, method, lines, note, test, expectTotal }) {
+function placeOrder({ phone, name, address, method, lines, note, test, expectTotal, channel }) {
   return tx(() => { // no perm(): only the shop endpoint (shared key) reaches this; it is not in the dashboard op list
     const ph = normPhone(phone);
     need(/^\d{8,15}$/.test(ph), 'رقم التليفون غير صحيح');
@@ -1328,7 +1328,7 @@ function placeOrder({ phone, name, address, method, lines, note, test, expectTot
       const k = p.id + ':' + ln.packSize; merged.set(k, { productId: p.id, packSize: ln.packSize, count: (merged.get(k) || { count: 0 }).count + ln.count });
     }
     const c = customerByPhone(ph), kind = c && c.kind === 'wholesale' ? 'wholesale' : 'retail';
-    const o = { id: uid('OR'), no: test ? nextNo('TST') : nextNo('ORD'), channel: 'whatsapp', status: 'pending', test: !!test, date: today(), at: stamp(today()),
+    const o = { id: uid('OR'), no: test ? nextNo('TST') : nextNo('ORD'), channel: ['messenger', 'instagram'].includes(channel) ? channel : 'whatsapp', status: 'pending', test: !!test, date: today(), at: stamp(today()),
       phone: ph, name: String(name).trim(), address: String(address).trim(), method, note: String(note || '').slice(0, 300), kind, customerId: c ? c.id : null, lines: [], total: 0, fee: deliveryFeeNow() };
     for (const ln of merged.values()) {
       if (ln.raw) { const p = item(ln.productId), left = orderableRaw(p.id), pricePerKg = priceFor(p, c || { kind });
@@ -2181,7 +2181,7 @@ function branchBill({ customerId, from, to }) {
    costs, no invoice cost, no treasury documents, no audit log, and only the partners, invoices and orders their screens show.
    Screens come from the same rules as the menu: the role's defaults, the owner's «الشاشات لكل دور», or the person's own list. */
 const SCREEN_ROLES = { home: ['accountant', 'storekeeper', 'supervisor', 'sales'], alerts: ['accountant', 'storekeeper', 'supervisor', 'sales'], batches: ['supervisor', 'accountant'], worker: ['supervisor', 'worker', 'packer'],
-  cutting: ['supervisor', 'storekeeper', 'accountant'], stock: ['storekeeper', 'supervisor', 'accountant', 'sales'], purchases: ['storekeeper', 'accountant'], suppliers: ['storekeeper', 'accountant'], orders: ['sales', 'accountant'], reviews: ['sales', 'accountant'],
+  cutting: ['supervisor', 'storekeeper', 'accountant'], stock: ['storekeeper', 'supervisor', 'accountant', 'sales'], purchases: ['storekeeper', 'accountant'], suppliers: ['storekeeper', 'accountant'], orders: ['sales', 'accountant'], chats: ['sales'], reviews: ['sales', 'accountant'],
   invoices: ['sales', 'accountant'], products: ['storekeeper', 'supervisor', 'sales', 'accountant'], customers: ['sales', 'accountant'], items: ['storekeeper', 'sales', 'accountant', 'supervisor'], treasury: ['accountant'], staff: ['accountant'],
   expenses: ['accountant'], journal: ['accountant'], coa: ['accountant'], reports: [], opening: ['accountant'], flow: ['accountant', 'storekeeper', 'supervisor', 'sales'], requests: [], audit: ['accountant'], users: [], access: [], settings: [], channels: [] };
 const SCREEN_LOCKED = ['users', 'access', 'settings', 'channels'], MONEY_SCREENS = ['treasury', 'staff', 'expenses', 'journal', 'coa', 'reports', 'opening', 'audit', 'requests'];

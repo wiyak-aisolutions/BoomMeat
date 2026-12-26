@@ -20,7 +20,7 @@ PAGES.orders = () => {
   const rows = all.filter(o => (tb.cur === 'all' || o.status === tb.cur) && match('oq', o.no, o.name, o.phone, o.address));
   const pend = all.filter(o => o.status === 'pending'), unpaid = all.filter(o => o.status === 'approved' && !o.receiptNo && E.orderDue(o) > 0);
   const card = o => `<a class="oc ${o.status}" href="#order/${esc(o.id)}">
-      <div class="oc-a"><b class="mono">${esc(o.no)}</b>${o.test ? '<span class="pill mut">تجربة</span>' : ''}<small>${tf(o.at)}</small></div>
+      <div class="oc-a"><b class="mono">${esc(o.no)}</b>${o.test ? '<span class="pill mut">تجربة</span>' : ''}${o.channel === 'messenger' ? '<span class="pill info">ماسنجر</span>' : o.channel === 'instagram' ? '<span class="pill info">إنستجرام</span>' : ''}<small>${tf(o.at)}</small></div>
       <div class="oc-b"><b>${esc(o.name)}</b>${o.kind === 'wholesale' ? ' <span class="pill red">جملة</span>' : ''}<small class="mono">${esc(o.phone)}</small></div>
       <div class="oc-c">${o.lines.map(l => `<span>${l.raw ? `${esc(l.name)} <em>${olw(l)}</em>` : `${l.count} × ${esc(l.name)} <em>${opack(l.packSize)}</em>`}</span>`).join('')}</div>
       <div class="oc-d"><b>${fm(ogrand(o))} ج</b><small>${E.ORDER_METHODS[o.method] || ''}${o.proof ? (o.proof.status === 'ok' ? ' · ✅ التحويل وصل' : o.proof.status === 'rejected' ? ' · ❌ التحويل موصلش' : ' · 📎 صورة تحويل مستنية') : ''}${o.card && o.card.status === 'paid' ? ' · 💳 الفيزا اتدفعت' : ''}</small></div>
@@ -360,17 +360,17 @@ PAGES.invoice = id => {
   if (INV_PRINT === id) { INV_PRINT = null; setTimeout(() => window.print(), 450); }
   const c = E.partner(v.customerId), co = s.settings.company, paid = E.invoicePaid(v), back = E.invoiceReturned(v), left = E.invoiceDue(v);
   const rets = (s.docs.returns || []).filter(r => r.invoiceId === v.id), canEdit = ['owner', 'accountant', 'sales'].includes(U.role()), canRet = canEdit && v.lines.some(l => (l.returned || 0) < l.count);
-  const viaOrder = (s.docs.orders || []).some(o => o.invoiceId === v.id), canCollect = ['owner', 'accountant', 'sales'].includes(U.role());
+  const ord = (s.docs.orders || []).find(o => o.invoiceId === v.id), viaOrder = !!ord, canCollect = ['owner', 'accountant', 'sales'].includes(U.role());
   page(`فاتورة ${esc(v.no)}`, `<div class="bar no-print"><button class="btn p" data-act="print">${ic('print')} طباعة</button>${left > 0 && !viaOrder && canCollect ? `<button class="btn" data-act="inv-collect" data-arg="${v.id}">${ic('cash')} تحصيل</button>` : ''}${canRet ? `<button class="btn" data-act="inv-return" data-arg="${v.id}">مرتجع</button>` : ''}${canEdit && !v.vat && !v.vatIncluded && v.lines.some(l => !l.returned) ? `<button class="btn" data-act="inv-price" data-arg="${v.id}">تعديل سعر</button>` : ''}${back ? `<span class="pill info">مرتجع ${fm(back)}</span>` : ''}<span class="pill ${left > 0 ? 'warn' : 'ok'}">اتحصل ${fm(paid)}${left > 0 ? ` · الباقي ${fm(left)}` : ' · خالصة'}</span><button class="btn" data-go="newinvoice">بيع جديدة</button>${U.isOwner() ? `<span class="pill mut">التكلفة ${fm(v.cost)} · الربح ${fm(v.net - v.cost)}</span>` : ''}<span class="pill mut">القيد ${esc(v.je)}${v.paidJe ? ' · ' + esc(v.paidJe) : ''}</span></div>
     <div class="inv">
       <div class="inv-h"><div><img src="boom-logo.png" alt="Boom Meat"><div><b>${esc(co.name)}</b></div><small>${esc(co.address)}</small><br><small>رقم التسجيل الضريبي: ${esc(co.taxId)}</small><br><small dir="ltr">${esc(co.phone)}</small></div>
         <div class="r"><b style="font-size:20px">${v.vat ? 'فاتورة ضريبية' : 'فاتورة'}</b><div>رقم: <span class="mono">${esc(v.no)}</span></div><div>التاريخ: ${esc(v.date)}</div><div>${esc(v.at.slice(11, 16))}</div></div></div>
-      <div class="inv-m"><div><small>العميل</small><b>${esc(c.name)}</b>${v.branchName ? `<br>فرع: <b>${esc(v.branchName)}</b>` : ''}<br>${c.kind === 'wholesale' ? 'جملة' : 'قطاعي'} · ${E.payLabel(v.method)}${c.taxId ? `<br>رقم ضريبي: ${esc(c.taxId)}` : ''}${c.phone ? `<br><span dir="ltr">${esc(c.phone)}</span>` : ''}</div>
-        <div><small>بيانات الطلب</small>استلام من المصنع<br>بواسطة: ${esc(E.userName(v.by))}<br>تشغيلات: ${[...new Set(v.lines.flatMap(l => l.parts.map(p => (s.lots.find(x => x.id === p.lotId) || {}).src).filter(Boolean).map(x => x.no)))].map(esc).join('، ')}</div></div>
+      <div class="inv-m"><div><small>العميل</small><b>${esc(c.name)}</b>${v.branchName ? `<br>فرع: <b>${esc(v.branchName)}</b>` : ''}<br>${c.kind === 'wholesale' ? 'جملة' : 'قطاعي'} · ${ord ? ({ cash: 'كاش عند الاستلام', instapay: 'إنستاباي', card: 'فيزا أونلاين' })[ord.method] || E.payLabel(v.method) : E.payLabel(v.method)}${c.taxId ? `<br>رقم ضريبي: ${esc(c.taxId)}` : ''}${c.phone ? `<br><span dir="ltr">${esc(c.phone)}</span>` : ''}</div>
+        <div><small>بيانات الطلب</small>${ord ? `توصيل · طلب ${esc(ord.no)}${ord.address ? `<br><span data-raw>${esc(ord.address)}</span>` : ''}` : 'استلام من المصنع'}<br>بواسطة: ${esc(E.userName(v.by))}<br>تشغيلات: ${[...new Set(v.lines.flatMap(l => l.parts.map(p => (s.lots.find(x => x.id === p.lotId) || {}).src).filter(Boolean).map(x => x.no)))].map(esc).join('، ')}</div></div>
       <table><thead><tr><th>#</th><th>الصنف</th><th>العبوة</th><th class="n">العدد</th><th class="n">الكمية</th><th class="n">سعر الكيلو</th><th class="n">الإجمالي</th></tr></thead>
         <tbody>${v.lines.map((l, k) => `<tr><td>${k + 1}</td><td>${esc(E.item(l.productId).name)}</td><td>${lnPack(l)}</td><td class="n">${l.raw ? '—' : l.count}</td><td class="n">${lnQty(l)}</td><td class="n">${fm(l.pricePerKg)}${lnUnit(l) === 'pc' ? ' <small>للقطعة</small>' : ''}</td><td class="n">${fm(l.amount)}${l.returned ? `<br><small style="color:#b45309">رجع ${lnCount(l, l.returned)}</small>` : ''}</td></tr>`).join('')}</tbody></table>
       <div class="inv-f"><div style="display:flex;gap:12px;align-items:flex-end"><div class="qr">QR<br>الفاتورة<br>الإلكترونية</div><div style="font-size:12px;color:#666">الرقم الإلكتروني (UUID)<br><span class="mono">${esc(v.eta.uuid.slice(0, 8))}…${esc(v.eta.uuid.slice(-6))}</span><br>حالة المنظومة: مقبولة (محاكاة)</div></div>
-        <div class="inv-t"><div><span>الإجمالي</span><span>${fm(v.gross)}</span></div><div><span>خصم</span><span>${fm(v.discount)}</span></div>${v.vat ? `<div><span>الصافي</span><span>${fm(v.net)}</span></div><div><span>ضريبة القيمة المضافة</span><span>${fm(v.vat)}</span></div>` : ''}<div class="g"><span>الإجمالي المستحق</span><span>${fm(v.total)} ج</span></div></div></div>
+        <div class="inv-t"><div><span>الإجمالي</span><span>${fm(v.gross)}</span></div><div><span>خصم</span><span>${fm(v.discount)}</span></div>${v.deliveryFee ? `<div><span>التوصيل</span><span>${fm(v.deliveryFee)}</span></div>` : ''}${v.vat ? `<div><span>الصافي</span><span>${fm(v.net)}</span></div><div><span>ضريبة القيمة المضافة</span><span>${fm(v.vat)}</span></div>` : ''}<div class="g"><span>الإجمالي المستحق</span><span>${fm(v.total)} ج</span></div></div></div>
       <div style="display:flex;gap:40px;font-size:13px;color:#666;padding-top:10px"><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المستلم</span><span style="border-top:1px solid #999;padding-top:4px;flex:0 1 140px">توقيع المسؤول</span></div>
     </div>
     ${rets.length || (v.edits || []).length ? `<div class="card no-print"><div class="hd"><h3>المرتجعات والتعديلات</h3></div><div class="bd">${table('inv-rt-' + v.id, [{ t: 'الرقم', f: r => `<span class="mono">${esc(r.no)}</span>` }, { t: 'التاريخ', f: r => r.date ? df(r.date) : tf(r.at) }, { t: 'التفاصيل', f: r => r.lines ? r.lines.map(l => lnText(v.lines[l.idx], l.count)).join('، ') + (r.restock ? '' : ' <span class="pill bad">هالك</span>') + (r.refund ? ' <span class="pill mut">اترد فلوس</span>' : '') : `سعر ${esc(E.item(v.lines[r.idx].productId).name)}: ${fm(r.from)} ← ${fm(r.to)}` }, { t: 'المبلغ', n: 1, f: r => r.total != null ? fm(r.total) : '' }, { t: 'بواسطة', f: r => esc(E.userName(r.by)) }, { t: 'السبب', f: r => esc(r.reason || '') }], [...rets, ...(v.edits || []).map(e => ({ ...e, no: 'تعديل' }))])}</div></div>` : ''}`, { crumb: '<a href="#invoices">الفواتير</a> / ' + esc(v.no) });
@@ -845,20 +845,13 @@ PAGES.settings = () => {
       <label class="fld"><span>التليفون</span><input class="f" id="st-p" value="${esc(co.phone)}" dir="ltr"></label><label class="fld"><span>رقم التسجيل الضريبي</span><input class="f" id="st-t" value="${esc(co.taxId)}" dir="ltr"></label></div></div></div>
     <div class="card"><div class="hd"><h3>التشغيل</h3></div><div class="bd"><div class="fgrid">
       <label class="fld"><span>حد التنبيه للصرف (كجم لكل صنف في التشغيلة)</span><input class="f" id="st-l" type="number" min="1" step="1" value="${st.issueLimitKg}"></label></div></div></div>
-    <div class="card"><div class="hd"><h3>تنبيهات تليجرام</h3></div><div class="bd" style="display:flex;flex-direction:column;gap:12px">
-      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="st-tg" ${st.telegram ? 'checked' : ''}> ابعت التنبيهات على تليجرام</label>
-      <div class="fgrid"><label class="fld"><span>توكن البوت (من BotFather)</span><input class="f" id="st-tk" value="${U.LIVE ? '' : esc(st.tgToken)}" placeholder="${U.LIVE ? 'متخزن على السيرفر، اكتب توكن جديد لو عايز تغيّره' : ''}" dir="ltr" autocomplete="off"></label><label class="fld"><span>رقم الشات أو الجروب (chat id)</span><input class="f" id="st-ch" value="${esc(st.tgChat)}" dir="ltr"></label></div>
-      ${U.LIVE ? `<div class="note ${st.tgChat ? 'ok' : 'info'}">${st.tgChat ? '✓ تليجرام متوصل بحساب المالك.' : 'تليجرام لسه مش متوصل.'} دوس "اربط تليجرام" وافتح البوت من الموبايل اللي عليه تليجرام بتاعك، وبعدين دوس Start.</div><div class="bar"><button class="btn p" data-act="tg-link">${st.tgChat ? 'اربط حساب تاني' : 'اربط تليجرام'}</button></div>` : ''}
-      ${U.LIVE ? `<div class="tgv"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>متابعين تليجرام</b><div class="crumb">بيوصلهم نفس التنبيهات ويسألوا البوت، بس مبيوافقوش على حاجة.</div></div><button class="btn" data-act="tgv-add">${ic('plus')} ضيف متابع</button></div><div id="tgv-box" class="crumb" style="margin-top:8px">جاري التحميل…</div></div>` : ''}
-      <div class="bar"><button class="btn" data-act="tg-test">${ic('send')} إرسال رسالة تجربة</button><span class="crumb">بيتبعت: تجاوز حد الصرف، طلبات التصحيح، الأصناف اللي قربت تخلص، والصلاحيات.</span></div>
-      <div class="note">${U.LIVE ? 'التوكن بيتحفظ على السيرفر بس، ومحدش يقدر يشوفه من الشاشات.' : 'في نسخة التدريب التوكن بيتحفظ على الجهاز ده بس.'}</div></div></div>
     <div class="bar"><button class="btn p lg" data-act="st-save">حفظ الإعدادات</button></div>
     <div class="card"><div class="hd"><h3>بدء التشغيل الفعلي</h3></div><div class="bd" style="display:flex;flex-direction:column;gap:10px">
       <div class="note bad">بعد ما تخلصوا تجربة: الزرار ده بيمسح <b>كل الحركات</b> ويرجّع الحسابات صفر.<br><b>بيتمسح:</b> القيود، المشتريات، الفواتير والمرتجعات، طلبات واتساب، التشغيلات والجزارة، المخزون، الخزنة والمصروفات، أرصدة البداية، الأصول الثابتة وإهلاكها، العاملين وسلفهم وعهدهم، التنبيهات، سجل الحركات، والعملاء والموردين التجريبيين. وأرقام الفواتير بتبدأ من ١.<br><b>بيفضل:</b> الأصناف والأسعار والوصفات، العملاء والموردين الحقيقيين، المستخدمين وصلاحياتهم، التلاجات والمخازن، دليل الحسابات والبنوك اللي ضفتها، والإعدادات.<br>والسيرفر بيحتفظ بنسخة من اللي قبل التصفير.</div>
       <div><button class="btn dan" data-act="st-golive">تصفير الحسابات وبدء التشغيل</button></div></div></div>
     <div class="card"><div class="hd"><h3>البيانات</h3></div><div class="bd bar"><button class="btn p" data-act="st-xlsx-all">${ic('download')} نزّل كل حاجة Excel</button><button class="btn" data-act="st-export">تنزيل نسخة احتياطية (JSON)</button>${U.LIVE ? '<span class="crumb">السيرفر كمان بيحفظ نسخة كاملة كل يوم تلقائي.</span>' : '<button class="btn dan" data-act="st-reset">إعادة البيانات التجريبية من الأول</button>'}</div></div>`);
-  if (U.LIVE) setTimeout(loadViewers);
 };
+const logo = n => `<img class="plogo" src="logos/${n}.svg" alt="" width="28" height="28">`; // the brand's own logo file, never a drawn icon and never recoloured
 /* ========== CHANNELS: link the WhatsApp number and its bot from here (owner only; the token goes to the server and never comes back) ========== */
 let WA_DEMO = { linked: false };
 async function waApi(op, a) { // the training copy has no server: it plays the same steps on made-up data
@@ -882,8 +875,23 @@ const waAgo = ms => {
   return !m ? 'دلوقتي' : n === 1 ? 'من ' + one : n === 2 ? 'من ' + two : `من ${n} ${n <= 10 ? few : one}`;
 };
 PAGES.channels = () => {
-  page('الربط', `<div class="card ch"><div class="hd"><span class="ch-ic">${ic('whatsapp')}</span><h3>واتساب</h3><span class="tools" id="wa-st"></span></div><div class="bd" id="wa-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></div>`);
-  setTimeout(loadWa);
+  page('الربط', `<div class="card ch"><div class="hd"><span class="ch-ic">${logo('meta')}</span><h3>ميتا بيزنس</h3></div><div class="bd">
+      <p class="ch-lead">ربطة واحدة بمفتاح واحد من بيزنس ميتا تجمع واتساب وماسنجر وإنستجرام. كل الرسايل تظهر في «المحادثات»، والبوت يرد على القناة اللي تشغّله عليها.</p>
+      <div class="bar"><button class="btn p lg" data-act="meta-link">${ic('plugs')} اربط بيزنس ميتا</button></div>
+      <section class="ch-sec"><div class="ch-sh"><span class="ch-ic">${logo('whatsapp')}</span><h4>واتساب</h4><span class="tools" id="wa-st"></span></div><div id="wa-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></section>
+      <section class="ch-sec"><div class="ch-sh"><span class="ch-ic">${logo('messenger')}</span><h4>ماسنجر</h4><span class="tools" id="ms-st"></span></div><div id="ms-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></section>
+      <section class="ch-sec"><div class="ch-sh"><span class="ch-ic">${logo('instagram')}</span><h4>إنستجرام</h4><span class="tools" id="ig-st"></span></div><div id="ig-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></section>
+    </div></div>
+    <div class="card ch"><div class="hd"><span class="ch-ic">${logo('gemini')}</span><h3>الذكاء الاصطناعي</h3><span class="tools" id="ai-st"></span></div><div class="bd" id="ai-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></div>
+    <div class="card ch"><div class="hd"><span class="ch-ic">${logo('telegram')}</span><h3>تنبيهات تليجرام</h3></div><div class="bd" style="display:flex;flex-direction:column;gap:12px">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="st-tg" ${S().settings.telegram ? 'checked' : ''}> ابعت التنبيهات على تليجرام</label>
+      <div class="fgrid"><label class="fld"><span>توكن البوت (من BotFather)</span><input class="f" id="st-tk" value="${U.LIVE ? '' : esc(S().settings.tgToken)}" placeholder="${U.LIVE ? 'متخزن على السيرفر، اكتب توكن جديد لو عايز تغيّره' : ''}" dir="ltr" autocomplete="off"></label><label class="fld"><span>رقم الشات أو الجروب (chat id)</span><input class="f" id="st-ch" value="${esc(S().settings.tgChat)}" dir="ltr"></label></div>
+      ${U.LIVE ? `<div class="note ${S().settings.tgChat ? 'ok' : 'info'}">${S().settings.tgChat ? '✓ تليجرام متوصل بحساب المالك.' : 'تليجرام لسه مش متوصل.'} دوس "اربط تليجرام" وافتح البوت من الموبايل اللي عليه تليجرام بتاعك، وبعدين دوس Start.</div><div class="bar"><button class="btn p" data-act="tg-link">${S().settings.tgChat ? 'اربط حساب تاني' : 'اربط تليجرام'}</button></div>` : ''}
+      ${U.LIVE ? `<div class="tgv"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>متابعين تليجرام</b><div class="crumb">بيوصلهم نفس التنبيهات ويسألوا البوت، بس مبيوافقوش على حاجة.</div></div><button class="btn" data-act="tgv-add">${ic('plus')} ضيف متابع</button></div><div id="tgv-box" class="crumb" style="margin-top:8px">جاري التحميل…</div></div>` : ''}
+      <div class="bar"><button class="btn" data-act="tg-test">${ic('send')} إرسال رسالة تجربة</button><span class="crumb">بيتبعت: تجاوز حد الصرف، طلبات التصحيح، الأصناف اللي قربت تخلص، والصلاحيات.</span></div>
+      <div class="note">${U.LIVE ? 'التوكن بيتحفظ على السيرفر بس، ومحدش يقدر يشوفه من الشاشات.' : 'في نسخة التدريب التوكن بيتحفظ على الجهاز ده بس.'}</div>
+      <div class="bar"><button class="btn p" data-act="tg-save">احفظ إعدادات تليجرام</button></div></div></div>`);
+  setTimeout(() => { loadWa(); loadAi(); loadSoc(); if (U.LIVE) loadViewers(); });
 };
 async function loadWa() {
   if (!document.getElementById('wa-box')) return;
@@ -892,7 +900,7 @@ async function loadWa() {
   if (err) { box.innerHTML = `<div class="note bad">${esc(err)}</div><div class="bar" style="margin-top:12px"><button class="btn" data-act="wa-refresh">جرّب تاني</button></div>`; return; }
   if (!w.linked) {
     st.innerHTML = '<span class="chip">مش متوصل</span>';
-    box.innerHTML = `<p class="ch-lead">اربط رقم الواتساب، والبوت يرد على العملاء ويسجّل طلباتهم هنا في «طلبات واتساب».</p><div class="bar"><button class="btn p lg" data-act="wa-link">${ic('plugs')} اربط واتساب</button></div>`;
+    box.innerHTML = '<p class="crumb">الرقم لسه مش مربوط. بعد الربط البوت يرد على العملاء ويسجّل طلباتهم في «طلبات واتساب».</p>';
     return;
   }
   const [tone, label, tip] = WA_STATE[w.state] || WA_STATE.unknown;
@@ -901,8 +909,8 @@ async function loadWa() {
     <dl class="ch-dl"><div><dt>اسم الرقم</dt><dd>${esc(w.name || '—')}</dd></div><div><dt>الرقم</dt><dd dir="ltr">${esc(w.number || '—')}</dd></div>
       <div><dt>جودة الرقم</dt><dd>${WA_Q[w.quality] || 'لسه متحددتش'}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.lastIn ? waAgo(w.lastIn) : 'لسه مفيش'}</dd></div></dl>
     <label class="ch-bot"><span><b>البوت بيرد على العملاء</b><small>${w.botOn ? 'شغال' : 'متوقف: الرسايل بتوصل ومحدش بيرد عليها'}</small></span><input type="checkbox" role="switch" class="ch-sw" id="wa-bot" ${w.botOn ? 'checked' : ''}></label>
-    <div class="bar">${w.state === 'ok' ? `<a class="btn p" href="https://wa.me/${esc(String(w.number || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">${ic('send')} جرّب البوت</a>` : '<button class="btn p" data-act="wa-link">اربطه تاني</button>'}
-      <button class="btn" data-act="wa-refresh">حدّث الحالة</button>${w.state === 'ok' ? '<button class="btn" data-act="wa-link">غيّر الرقم</button>' : ''}<button class="btn dan" data-act="wa-unlink">افصل الرقم</button></div>`;
+    <div class="bar">${w.state === 'ok' ? `<a class="btn p" href="https://wa.me/${esc(String(w.number || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">${ic('send')} جرّب البوت</a>` : '<button class="btn p" data-act="meta-link">اربطه تاني</button>'}
+      <button class="btn" data-act="wa-refresh">حدّث الحالة</button>${w.state === 'ok' ? '<button class="btn" data-act="meta-link">غيّر الرقم</button>' : ''}<button class="btn dan" data-act="wa-unlink">افصل الرقم</button></div>`;
   document.getElementById('wa-bot').onchange = async e => {
     const el = e.target, on = el.checked; el.disabled = true;
     try { await waApi('waBot', { on }); toast(on ? 'البوت اشتغل ✓' : 'البوت وقف', 'ok'); } catch (x) { toast(U.safeMsg(x.message), 'bad'); }
@@ -910,6 +918,43 @@ async function loadWa() {
   };
 }
 ACTS['wa-refresh'] = () => loadWa();
+/* ---------- one Meta key: the server finds the number, the Page and Instagram; the owner picks and links them together ---------- */
+async function metaApi(op, a) { // the training copy plays the same steps on made-up data
+  if (U.LIVE) return (await U.api(op, a || {})).result;
+  if (!/^[A-Za-z0-9_-]{40,1000}$/.test(a.token)) throw new Error('المفتاح ناقص أو فيه مسافات، انسخه كامل من ميتا');
+  if (op === 'metaFind') return { can: { wa: true, ms: true, ig: true }, numbers: [{ phoneId: '111111111111', wabaId: '222222222222', number: '+20 10 0000 0000', name: 'Boom Meat', needPin: false }], pages: [{ pageId: '555555555555', name: 'Boom Meat', ig: 'boom.meat' }] };
+  const out = {};
+  if (a.phoneId) { const r = await waApi('waLink', a); out.wa = { ok: true, name: r.name, number: r.number }; }
+  if (a.pageId) { await socApi('socLink', a); out.page = { ok: true, name: 'Boom Meat', ig: 'boom.meat' }; }
+  return out;
+}
+const META_PERMS = ['whatsapp_business_management', 'whatsapp_business_messaging', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'instagram_basic', 'instagram_manage_messages'];
+ACTS['meta-link'] = () => modal('اربط بيزنس ميتا', `<ol class="ch-steps">
+    <li><b>اعمل مفتاح واحد من ميتا</b><p>في إعدادات البيزنس افتح «مستخدمو النظام»، وادّي المستخدم حساب الواتساب والصفحة وحساب إنستجرام. بعدها دوس <span dir="ltr">Generate token</span> واختار الصلاحيات دي:</p><p class="ch-perm" dir="ltr">${META_PERMS.join('<br>')}</p></li>
+    <li><b>الصق المفتاح</b><p>السيستم هيدوّر بيه على الرقم والصفحة وحساب إنستجرام، وإنت تختار.</p>
+      <label class="fld"><span>المفتاح (Access token)</span><input class="f" id="mt-t" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label></li></ol>
+    <details class="ch-more"><summary>أول مرة تربط ماسنجر وإنستجرام؟</summary><p>مرة واحدة بس. في صفحة تطبيقك في ميتا، افتح إعدادات <span dir="ltr">Webhooks</span> بتاعة ماسنجر وإنستجرام، والصق العنوان والكود، واشترك في <span dir="ltr">messages</span>.</p>
+      <div class="bar"><button type="button" class="btn" data-act="soc-hook">جهّز العنوان والكود</button></div><div id="soc-hook" aria-live="polite"></div></details>
+    <details class="ch-more"><summary>السيستم مش لاقي الرقم أو الصفحة؟</summary><p>اكتب البيانات بإيدك من صفحة تطبيقك في ميتا.</p><div class="bar"><button type="button" class="btn" data-act="wa-link">بيانات واتساب</button><button type="button" class="btn" data-act="soc-link">بيانات الصفحة</button></div></details>
+    <div class="crumb">المفتاح بيتحفظ على السيرفر بس، ومش بيظهر تاني في أي شاشة.</div>`, { saveText: 'دوّر بالمفتاح', save: async () => {
+  const token = val('mt-t').trim(); if (!token) throw new Error('الصق المفتاح الأول');
+  const f = await metaApi('metaFind', { token });
+  if (!f.numbers.length && !f.pages.length) throw new Error('المفتاح مش شايف رقم واتساب ولا صفحة. ادّي مستخدم النظام الأصول دي في بيزنس ميتا وجرّب تاني');
+  const pick = (id, label, rows, text, none) => `<label class="fld"><span>${label}</span><select class="f" id="${id}">${rows.map((r, k) => `<option value="${k}">${esc(text(r))}</option>`).join('')}<option value="">${none}</option></select></label>`;
+  modal('ده اللي لقيناه', `${f.numbers.length ? pick('mt-n', 'رقم الواتساب', f.numbers, n => [n.name, n.number].filter(Boolean).join(' '), 'من غير واتساب') : `<div class="note">${f.can.wa ? 'المفتاح مش شايف رقم واتساب. ادّي مستخدم النظام حساب الواتساب.' : 'المفتاح مافيهوش صلاحيات واتساب.'}</div>`}
+    ${f.numbers.some(n => n.needPin) ? '<label class="fld"><span>الرقم السري للتحقق بخطوتين (٦ أرقام)</span><input class="f" id="mt-pin" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off"></label><div class="crumb">الرقم لسه مش مفعّل. لو عليه رقم سري قبل كده اكتبه، ولو مفيش اختار رقم جديد واحتفظ بيه.</div>' : ''}
+    ${f.pages.length ? pick('mt-p', 'صفحة الفيسبوك وإنستجرام', f.pages, p => p.ig ? `${p.name} + @${p.ig}` : p.name, 'من غير صفحة') : `<div class="note">${f.can.ms ? 'المفتاح مش شايف صفحة فيسبوك. ادّي مستخدم النظام الصفحة.' : 'المفتاح مافيهوش صلاحية رسايل الصفحة.'}</div>`}
+    ${f.pages.length && !f.can.ig ? '<div class="note">المفتاح مافيهوش صلاحية رسايل إنستجرام، فالبوت مش هيرد على إنستجرام.</div>' : ''}
+    <div class="crumb">بعد الربط، البوت يرد على الواتساب. ماسنجر وإنستجرام رسايلهم تظهر في «المحادثات»، والبوت متوقف عليهم لحد ما تشغّله.</div>`, { saveText: 'اربطهم', save: async () => {
+    const n = f.numbers[val('mt-n')], p = f.pages[val('mt-p')]; if (!n && !p) throw new Error('اختار رقم الواتساب أو الصفحة');
+    const r = await metaApi('metaLink', { token, ...(n ? { phoneId: n.phoneId, wabaId: n.wabaId, pin: val('mt-pin').trim() } : {}), ...(p ? { pageId: p.pageId } : {}) });
+    const bad = [r.wa && !r.wa.ok ? r.wa.error : '', r.page && !r.page.ok ? r.page.error : ''].filter(Boolean);
+    if (r.wa && r.wa.ok) toast('الواتساب اتوصل ✓', 'ok');
+    if (r.page && r.page.ok) toast(r.page.ig ? 'ماسنجر وإنستجرام اتوصلوا ✓' : 'ماسنجر اتوصل ✓', 'ok');
+    if (bad.length) { loadWa(); loadSoc(); throw new Error(bad.join(' · ')); }
+  } });
+  return false; // the second window took this one's place
+} });
 ACTS['wa-link'] = () => modal('اربط واتساب', `<div class="note info">البيانات دي من صفحة تطبيقك في ميتا: WhatsApp ثم API Setup. المفتاح يكون دايم (System User) عشان ميقفش بعد يوم.</div>
     <label class="fld"><span>رقم التعريف (Phone number ID)</span><input class="f" id="wa-p" dir="ltr" inputmode="numeric" autocomplete="off"></label>
     <label class="fld"><span>رقم حساب واتساب (WhatsApp Business Account ID)</span><input class="f" id="wa-w" dir="ltr" inputmode="numeric" autocomplete="off"></label>
@@ -925,11 +970,189 @@ ACTS['wa-link'] = () => modal('اربط واتساب', `<div class="note info">�
   return false; // the second window took this one's place
 } });
 ACTS['wa-unlink'] = () => modal('افصل الرقم', '<div class="note bad">البوت هيبطل يرد، ورسايل الطلبات مش هتتبعت للعملاء. الطلبات المسجلة بتفضل زي ما هي.</div>', { saveText: 'افصله', save: async () => { await waApi('waUnlink'); toast('الرقم اتفصل', 'ok'); } });
-ACTS['st-save'] = () => run(async () => {
+/* ---------- the client's own AI key: Google account, payment, key. The key goes to the server and never comes back ---------- */
+let AI_DEMO = { linked: false };
+async function aiApi(op, a) { // the training copy plays the same steps on made-up data
+  if (U.LIVE) return (await U.api(op, a || {})).result;
+  if (op === 'aiSave') { if (!/^[A-Za-z0-9_.-]{30,300}$/.test(a.key)) throw new Error('المفتاح ناقص أو فيه مسافات، انسخه كامل من جوجل'); AI_DEMO = { linked: true, state: 'ok', tail: a.key.slice(-4), n: 1240, usd: 1.21, last: Date.now() - 180000 }; }
+  if (op === 'aiRemove') AI_DEMO = { linked: false };
+  return { ...AI_DEMO };
+}
+const AI_URL = { signup: 'https://accounts.google.com/signup', pay: 'https://aistudio.google.com/projects', keys: 'https://aistudio.google.com/api-keys', bill: 'https://aistudio.google.com/billing' };
+const AI_STATE = { ok: ['ok', 'شغال', ''], credit: ['bad', 'الرصيد خلص', 'البوت بيرد بالقوايم والأزرار بس. اشحن الرصيد في جوجل، وبعدها دوس «جرّب المفتاح».'], key: ['bad', 'المفتاح وقف', 'المفتاح اتلغى أو اتغير في جوجل. اعمل مفتاح جديد، ودوس «غيّر المفتاح».'],
+  denied: ['bad', 'المفتاح مالوش صلاحية', 'المفتاح ده مش مسموحله يستخدم Gemini. اعمل مفتاح جديد من Google AI Studio، ودوس «غيّر المفتاح».'], free: ['warn', 'على الحد المجاني', 'الدفع لسه مش متفعّل في جوجل، فبعض الرسايل بتترفض. فعّل الدفع، وبعدها دوس «جرّب المفتاح».'],
+  cap: ['warn', 'وصل لحد اليوم', 'البوت رد على ٣٠٠٠ رسالة النهارده، ووقفنا الاستهلاك عشان الرصيد. هيرجع لوحده بكرة.'] };
+const outLink = (url, text, cls = '') => `<a class="btn ${cls}" href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+async function loadAi() {
+  if (!document.getElementById('ai-box')) return;
+  let w, err = ''; try { w = await aiApi('aiStatus'); } catch (e) { err = U.safeMsg(e.message); }
+  const box = document.getElementById('ai-box'), st = document.getElementById('ai-st'); if (!box) return;
+  if (err) { st.innerHTML = ''; box.innerHTML = `<div class="note bad">${esc(err)}</div><div class="bar" style="margin-top:12px"><button class="btn" data-act="ai-refresh">جرّب تاني</button></div>`; return; }
+  if (!w.linked) {
+    st.innerHTML = '<span class="chip">مفتاح تجريبي</span>';
+    box.innerHTML = `<p class="ch-lead">ده اللي بيخلّي البوت يفهم كلام العملاء. البوت شغال دلوقتي على مفتاح تجريبي محدود، فضيف مفتاح باسمك قبل ما تعلن الرقم.</p><div class="bar"><button class="btn p lg" data-act="ai-link">${ic('sparkle')} ابدأ الإعداد</button></div>`;
+    return;
+  }
+  const [tone, label, tip] = AI_STATE[w.state] || AI_STATE.ok;
+  st.innerHTML = `<span class="chip ch-${tone}"><i aria-hidden="true"></i>${label}</span>`;
+  box.innerHTML = `${tip ? `<div class="note ${tone}" style="margin-bottom:14px">${tip}</div>` : ''}
+    <dl class="ch-dl"><div><dt>ردود الشهر ده</dt><dd>${Number(w.n).toLocaleString('en-US')}</dd></div><div><dt>التكلفة التقريبية</dt><dd dir="ltr">$${Number(w.usd).toFixed(2)}</dd></div>
+      <div><dt>آخر رد</dt><dd>${w.last ? waAgo(w.last) : 'لسه مفيش'}</dd></div><div><dt>المفتاح</dt><dd dir="ltr">•••• ${esc(w.tail)}</dd></div></dl>
+    <p class="crumb ch-lead">الرصيد الباقي بيظهر عند جوجل بس. شغّل هناك الشحن التلقائي (Auto-reload) عشان البوت ما يقفش فجأة.</p>
+    <div class="bar">${w.state === 'free' ? outLink(AI_URL.pay, 'فعّل الدفع', 'p') : outLink(AI_URL.bill, 'اشحن الرصيد', 'p')}<button class="btn" data-act="ai-test">جرّب المفتاح</button><button class="btn" data-act="ai-link">غيّر المفتاح</button><button class="btn dan" data-act="ai-remove">شيل المفتاح</button></div>`;
+}
+ACTS['ai-refresh'] = () => loadAi();
+ACTS['ai-link'] = () => modal('إعداد الذكاء الاصطناعي', `<ol class="ch-steps">
+    <li><b>ادخل بحساب جوجل</b><p>استخدم حساب باسم الشركة. لو مفيش حساب خالص، اعمله من هنا وارجع كمّل.</p><div class="bar">${outLink(AI_URL.signup, 'اعمل حساب جوجل')}</div></li>
+    <li><b>فعّل الدفع</b><p>ادخل بالحساب، ودوس <span dir="ltr">Set up billing</span>، واشحن رصيد. أقل شحنة غالبًا ٥ دولار. بيانات الكارت بتتكتب عند جوجل بس.</p><div class="bar">${outLink(AI_URL.pay, 'افتح صفحة الدفع')}</div></li>
+    <li><b>اعمل المفتاح والصقه هنا</b><p>دوس <span dir="ltr">Create API key</span>، واختار نفس المشروع اللي فعّلت عليه الدفع، وانسخ المفتاح.</p><div class="bar">${outLink(AI_URL.keys, 'افتح صفحة المفاتيح')}</div>
+      <label class="fld"><span>المفتاح (API key)</span><input class="f" id="ai-k" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label></li></ol>
+    <div class="crumb">المفتاح بيتحفظ على السيرفر بس، ومش بيظهر تاني في أي شاشة.</div>`, { saveText: 'جرّب المفتاح واحفظه', save: async () => {
+  const key = val('ai-k').trim(); if (!key) throw new Error('الصق المفتاح الأول');
+  await aiApi('aiSave', { key }); toast('المفتاح شغال واتحفظ ✓', 'ok');
+} });
+ACTS['ai-test'] = async () => { try { await aiApi('aiTest'); toast('المفتاح شغال ✓', 'ok'); } catch (e) { toast(U.safeMsg(e.message), 'bad'); } loadAi(); };
+ACTS['ai-remove'] = () => modal('شيل المفتاح', '<div class="note bad">البوت هيرجع للمفتاح التجريبي المحدود. المفتاح نفسه بيفضل عندك في جوجل، ولو مش محتاجه امسحه من هناك.</div>', { saveText: 'شيله', save: async () => { await aiApi('aiRemove'); toast('المفتاح اتشال', 'ok'); } });
+/* ---------- Messenger and Instagram: one Facebook Page links both. The Page key goes to the server and never comes back ---------- */
+let SOC_DEMO = { linked: false };
+async function socApi(op, a) { // the training copy plays the same steps on made-up data
+  if (U.LIVE) return (await U.api(op, a || {})).result;
+  if (op === 'socHook') return { url: 'https://bot.example/webhook/boom', code: '4f9a1c07d2e84b63a5f0c1d2e3b4a596', minutes: 15 };
+  if (op === 'socLink') { if (!/^\d{5,25}$/.test(a.pageId)) throw new Error('رقم تعريف الصفحة لازم يكون أرقام بس'); if (!/^[A-Za-z0-9_-]{40,1000}$/.test(a.token)) throw new Error('المفتاح ناقص أو فيه مسافات، انسخه كامل من ميتا'); SOC_DEMO = { linked: true, state: 'ok', name: 'Boom Meat', ms: { botOn: false, lastIn: Date.now() - 420000 }, ig: { has: true, user: 'boom.meat', botOn: false, lastIn: 0 } }; }
+  if (op === 'socBot') SOC_DEMO[a.channel].botOn = a.on;
+  if (op === 'socUnlink') SOC_DEMO = { linked: false };
+  return JSON.parse(JSON.stringify(SOC_DEMO));
+}
+const SOC_STATE = { ok: ['ok', 'متوصل', ''], relink: ['bad', 'محتاج ربط تاني', 'المفتاح انتهى أو اتلغى، أو الصلاحية اتشالت. دوس «اربط الصفحة تاني».'], hook: ['bad', 'الصفحة مش مشتركة', 'الصفحة اتفصلت عن التطبيق في ميتا. دوس «اربط الصفحة تاني».'], unknown: ['warn', 'مش قادر أتأكد', 'مفيش اتصال بميتا دلوقتي، جرّب تاني بعد شوية.'] };
+async function loadSoc() {
+  if (!document.getElementById('ms-box')) return;
+  let w, err = ''; try { w = await socApi('socStatus'); } catch (e) { err = U.safeMsg(e.message); }
+  const ms = document.getElementById('ms-box'), ig = document.getElementById('ig-box'), mst = document.getElementById('ms-st'), ist = document.getElementById('ig-st'); if (!ms) return;
+  if (err) { mst.innerHTML = ist.innerHTML = ''; ms.innerHTML = `<div class="note bad">${esc(err)}</div><div class="bar" style="margin-top:12px"><button class="btn" data-act="soc-refresh">جرّب تاني</button></div>`; ig.innerHTML = '<p class="crumb">مستني حالة الصفحة.</p>'; return; }
+  if (!w.linked) {
+    mst.innerHTML = ist.innerHTML = '<span class="chip">مش متوصل</span>';
+    ms.innerHTML = '<p class="crumb">صفحة الفيسبوك لسه مش مربوطة.</p>';
+    ig.innerHTML = '<p class="crumb">بيتربط لوحده مع صفحة الفيسبوك المتصل بيها.</p>';
+    return;
+  }
+  const [tone, label, tip] = SOC_STATE[w.state] || SOC_STATE.unknown, chip = `<span class="chip ch-${tone}"><i aria-hidden="true"></i>${label}</span>`;
+  const sw = (id, on) => `<label class="ch-bot"><span><b>البوت بيرد على العملاء</b><small>${on ? 'شغال' : 'متوقف: الرسايل بتظهر في «المحادثات» والفريق يرد منها'}</small></span><input type="checkbox" role="switch" class="ch-sw" id="${id}" ${on ? 'checked' : ''}></label>`;
+  mst.innerHTML = chip;
+  ms.innerHTML = `${tip ? `<div class="note ${tone}" style="margin-bottom:14px">${tip}</div>` : ''}
+    <dl class="ch-dl"><div><dt>الصفحة</dt><dd>${esc(w.name || '—')}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.ms.lastIn ? waAgo(w.ms.lastIn) : 'لسه مفيش'}</dd></div></dl>${sw('ms-bot', w.ms.botOn)}
+    <div class="bar">${w.state === 'ok' ? '' : '<button class="btn p" data-act="meta-link">اربط الصفحة تاني</button>'}<button class="btn" data-act="soc-refresh">حدّث الحالة</button>${w.state === 'ok' ? '<button class="btn" data-act="meta-link">غيّر الصفحة</button>' : ''}<button class="btn dan" data-act="soc-unlink">افصل الصفحة</button></div>`;
+  if (w.ig.has) {
+    ist.innerHTML = chip;
+    ig.innerHTML = `<dl class="ch-dl"><div><dt>الحساب</dt><dd dir="ltr">@${esc(w.ig.user || '—')}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.ig.lastIn ? waAgo(w.ig.lastIn) : 'لسه مفيش'}</dd></div></dl>${sw('ig-bot', w.ig.botOn)}
+      <p class="crumb ch-lead">لازم «السماح بالوصول للرسايل» يكون شغال في إعدادات إنستجرام، من الرسايل ثم أدوات متصلة.</p>`;
+  } else {
+    ist.innerHTML = '<span class="chip">مش متوصل</span>';
+    ig.innerHTML = `<div class="note">الصفحة مش متصل بيها حساب إنستجرام. وصّل الحساب من إعدادات الصفحة في فيسبوك، وبعدها دوس «حدّث الحالة».</div><div class="bar" style="margin-top:12px"><button class="btn" data-act="soc-refresh">حدّث الحالة</button></div>`;
+  }
+  for (const channel of ['ms', 'ig']) { const el = document.getElementById(channel + '-bot'); if (el) el.onchange = async e => {
+    const on = e.target.checked; e.target.disabled = true;
+    try { await socApi('socBot', { channel, on }); toast(on ? 'البوت اشتغل ✓' : 'البوت وقف', 'ok'); } catch (x) { toast(U.safeMsg(x.message), 'bad'); }
+    loadSoc();
+  }; }
+}
+ACTS['soc-refresh'] = () => loadSoc();
+ACTS['soc-link'] = () => modal('اربط صفحة الفيسبوك', `<ol class="ch-steps">
+    <li><b>جهّز الاستقبال في ميتا</b><p>مرة واحدة بس. في صفحة تطبيقك في ميتا، افتح إعدادات <span dir="ltr">Webhooks</span> بتاعة ماسنجر وإنستجرام، والصق العنوان والكود، واشترك في <span dir="ltr">messages</span>.</p>
+      <div class="bar"><button type="button" class="btn" data-act="soc-hook">جهّز العنوان والكود</button></div><div id="soc-hook" aria-live="polite"></div></li>
+    <li><b>ادّي مستخدم النظام الصفحة</b><p>في إعدادات البيزنس، ضيف الصفحة لمستخدم النظام، واعمل مفتاح فيه صلاحيات الرسايل للصفحة ولإنستجرام.</p></li>
+    <li><b>اكتب بيانات الصفحة</b>
+      <label class="fld"><span>رقم تعريف الصفحة (Page ID)</span><input class="f" id="soc-p" dir="ltr" inputmode="numeric" autocomplete="off"></label>
+      <label class="fld"><span>المفتاح (Access token)</span><input class="f" id="soc-t" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label></li></ol>
+    <div class="crumb">المفتاح بيتحفظ على السيرفر بس، ومش بيظهر تاني في أي شاشة.</div>`, { saveText: 'اربط الصفحة', save: async () => {
+  const d = { pageId: val('soc-p').trim(), token: val('soc-t').trim() }; if (!d.pageId || !d.token) throw new Error('اكتب رقم الصفحة والمفتاح');
+  const r = await socApi('socLink', d); toast(r.ig ? 'ماسنجر وإنستجرام اتوصلوا ✓' : 'ماسنجر اتوصل ✓', 'ok');
+} });
+ACTS['soc-hook'] = async () => {
+  const box = document.getElementById('soc-hook'); if (!box) return;
+  try { const h = await socApi('socHook'); box.innerHTML = `<dl class="ch-dl ch-copy"><div><dt>العنوان (Callback URL)</dt><dd dir="ltr">${esc(h.url)}</dd></div><div><dt>الكود (Verify token)</dt><dd dir="ltr">${esc(h.code)}</dd></div></dl><p class="crumb">الكود شغال ربع ساعة ولمرة واحدة.</p>`; }
+  catch (e) { box.innerHTML = `<div class="note bad" style="margin-top:10px">${esc(U.safeMsg(e.message))}</div>`; }
+};
+ACTS['soc-unlink'] = () => modal('افصل الصفحة', '<div class="note bad">البوت هيبطل يرد على ماسنجر وإنستجرام. المحادثات القديمة بتفضل موجودة.</div>', { saveText: 'افصلها', save: async () => { await socApi('socUnlink'); toast('الصفحة اتفصلت', 'ok'); } });
+
+/* ---------- «المحادثات»: every customer message from the three channels, and the team's replies ---------- */
+const CH_IC = { wa: 'whatsapp', ms: 'messenger', ig: 'instagram' }, CH_NAME = { wa: 'واتساب', ms: 'ماسنجر', ig: 'إنستجرام' };
+const CV = { id: 0, chats: [], open: null, last: 0, timer: 0, busy: false, draft: {}, sig: '' };
+const CV_DEMO = (() => { const t = Date.now(), m = (dir, body, min, by = '') => ({ id: t - min, dir, kind: 'text', body, by, at: t - min * 60000 });
+  return { chats: [{ id: 1, channel: 'wa', name: 'أحمد سمير', phone: '+201001234567', lastAt: t - 120000, lastText: 'تمام، مستني الأوردر', unread: 2, canReply: true, botOff: false, botBack: 0 },
+      { id: 2, channel: 'ms', name: 'سارة علي', phone: '', lastAt: t - 1500000, lastText: 'الكفتة بكام الكيلو؟', unread: 1, canReply: true, botOff: false, botBack: 0 },
+      { id: 3, channel: 'ig', name: 'mona.kitchen', phone: '', lastAt: t - 5400000, lastText: 'أهلاً يا منى، معاك فريق بوم ميت', unread: 0, canReply: true, botOff: true, botBack: t + 2400000 },
+      { id: 4, channel: 'wa', name: 'محمود حسن', phone: '+201112223334', lastAt: t - 97200000, lastText: 'شكراً لاختيارك بوم ميت 🐂', unread: 0, canReply: false, botOff: false, botBack: 0 }],
+    msgs: { 1: [m('in', 'السلام عليكم، عايز 2 كيلو برجر و كيلو كفتة', 9), m('bot', 'وعليكم السلام 🐂\nضفت 2 كيلو برجر وكيلو كفتة.\nالإجمالي 1,390 ج شامل التوصيل.\n▫️ أكد الطلب\n▫️ عدّل', 8), m('in', 'أكد الطلب', 4), m('in', 'تمام، مستني الأوردر', 2)],
+      2: [m('in', 'الكفتة بكام الكيلو؟', 25)], 3: [m('in', 'ينفع توصيل للشيخ زايد؟', 95), m('bot', 'أيوه بنوصّل الشيخ زايد، التوصيل 100 ج.', 94), m('team', 'أهلاً يا منى، معاك فريق بوم ميت', 90, 'منى')], 4: [m('in', 'الأوردر وصل، شكراً', 1625), m('bot', 'شكراً لاختيارك بوم ميت 🐂', 1620)] } }; })();
+async function cvApi(op, a) { // background reads stay quiet; the training copy plays on made-up data
+  if (U.LIVE) return (await U.api(op, a || {}, true)).result;
+  const c = CV_DEMO.chats.find(x => x.id === (a && a.id));
+  if (op === 'chatOpen') { c.unread = 0; return { chat: { ...c }, msgs: CV_DEMO.msgs[c.id].slice() }; }
+  if (op === 'chatSend') { CV_DEMO.msgs[c.id].push({ id: Date.now(), dir: 'team', kind: 'text', body: a.text, by: E.me().name, at: Date.now() }); Object.assign(c, { lastAt: Date.now(), lastText: a.text, botOff: true, botBack: Date.now() + 3600000 }); }
+  if (op === 'chatBot') Object.assign(c, { botOff: !a.on, botBack: 0 });
+  return { chats: CV_DEMO.chats.slice().sort((x, y) => y.lastAt - x.lastAt).map(x => ({ ...x })), unread: 0 };
+}
+const cvClock = at => new Date(at).toLocaleTimeString(U.lang() === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+const cvWhen = at => (new Date(at).toDateString() === new Date().toDateString() ? '' : new Date(at).toLocaleDateString(U.lang() === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) + ' · ') + cvClock(at);
+const cvName = c => c.name ? esc(c.name) : c.phone ? `<span dir="ltr">${esc(c.phone)}</span>` : 'عميل من غير اسم';
+PAGES.chats = () => {
+  page('المحادثات', `<div class="cv ${CV.id ? 'has-open' : ''}" id="cv"><div class="card cv-list" id="cv-list"><p class="crumb cv-pad">جاري التحميل…</p></div><div class="card cv-open" id="cv-open"></div></div>`);
+  CV.sig = ''; cvDrawOpen(); setTimeout(cvLoad);
+  clearInterval(CV.timer); if (U.LIVE) CV.timer = setInterval(() => { if (!document.getElementById('cv')) return clearInterval(CV.timer); if (document.visibilityState === 'visible') cvLoad(true); }, 8000);
+};
+async function cvLoad(quiet) {
+  let r; try { r = await cvApi('chatList'); } catch (e) { const b = document.getElementById('cv-list'); if (b && quiet !== true) b.innerHTML = `<div class="cv-pad"><div class="note bad">${esc(U.safeMsg(e.message))}</div><div class="bar" style="margin-top:12px"><button class="btn" data-act="cv-refresh">جرّب تاني</button></div></div>`; return; }
+  CV.chats = r.chats; cvDrawList(); if (CV.id) cvOpen(CV.id, true);
+}
+function cvDrawList() {
+  const b = document.getElementById('cv-list'), sig = CV.id + JSON.stringify(CV.chats.map(c => [c.id, c.lastAt, c.unread, c.botOff, c.name])) + Math.floor(Date.now() / 60000); if (!b || sig === CV.sig) return; CV.sig = sig;
+  b.innerHTML = CV.chats.length ? `<ul class="cv-ul">${CV.chats.map(c => `<li><button type="button" class="cv-it ${c.id === CV.id ? 'on' : ''}" data-act="cv-open" data-arg="${c.id}"><span class="cv-ch">${logo(CH_IC[c.channel])}</span>
+      <span class="cv-m"><b>${cvName(c)}</b><small data-raw>${esc(c.lastText)}</small></span><span class="cv-e"><small>${waAgo(c.lastAt)}</small>${c.unread ? `<span class="cv-n">${c.unread}</span>` : c.botOff ? '<span class="pill mut">البوت واقف</span>' : ''}</span></button></li>`).join('')}</ul>`
+    : '<div class="cv-pad"><p class="ch-lead">لسه مفيش محادثات. أول ما عميل يكتب على واتساب أو ماسنجر أو إنستجرام، رسالته هتظهر هنا.</p></div>';
+}
+async function cvOpen(id, quiet) {
+  CV.id = id; const root = document.getElementById('cv'); if (root) root.classList.add('has-open');
+  let r; try { r = await cvApi('chatOpen', { id }); } catch (e) { if (quiet !== true) { toast(U.safeMsg(e.message), 'bad'); ACTS['cv-back'](); } return; }
+  if (CV.id !== id) return;
+  const last = r.msgs.length ? r.msgs[r.msgs.length - 1].id : 0, o = CV.open, same = o && o.chat.id === id && CV.last === last && o.chat.botOff === r.chat.botOff && o.chat.botBack === r.chat.botBack && o.chat.canReply === r.chat.canReply;
+  CV.open = r; CV.last = last; const c = CV.chats.find(x => x.id === id); if (c) c.unread = 0;
+  if (!same) cvDrawOpen(); cvDrawList();
+}
+function cvDrawOpen() {
+  const b = document.getElementById('cv-open'); if (!b) return;
+  if (!CV.open) { b.innerHTML = `<div class="cv-none"><span class="ch-ic ch-ai">${ic('chats')}</span><p>اختار محادثة عشان تشوف الرسايل وترد.</p></div>`; return; }
+  const { chat: c, msgs } = CV.open, who = { bot: 'البوت', team: 'الفريق' };
+  b.innerHTML = `<div class="cv-hd"><button type="button" class="icon-btn cv-back" data-act="cv-back" aria-label="رجوع للمحادثات">${ic('back')}</button><span class="cv-ch">${logo(CH_IC[c.channel])}</span>
+      <span class="cv-m"><b>${cvName(c)}</b><small>${CH_NAME[c.channel]}${c.name && c.phone ? ` · <span dir="ltr">${esc(c.phone)}</span>` : ''}</small></span>
+      <button type="button" class="btn sm" data-act="cv-bot" data-arg="${c.botOff ? 1 : 0}">${c.botOff ? 'رجّع البوت' : 'وقّف البوت'}</button></div>
+    ${c.botOff ? `<p class="cv-note">${c.botBack ? `البوت واقف مع العميل ده لحد <span>${cvClock(c.botBack)}</span> وبعدها يرجع لوحده.` : 'البوت واقف مع العميل ده لحد ما ترجّعه.'}</p>` : ''}
+    <div class="cv-msgs" id="cv-msgs" tabindex="0" role="log" aria-label="رسايل المحادثة">${msgs.map(m => `<div class="cv-b ${m.dir}">${m.body ? `<p data-raw>${esc(m.body)}</p>` : `<p>${m.kind === 'image' ? 'صورة' : 'رسالة من غير نص'}</p>`}<small>${m.dir === 'in' ? '' : `<span>${m.dir === 'team' && m.by ? esc(m.by) : who[m.dir]}</span> · `}<span>${cvWhen(m.at)}</span></small></div>`).join('')}</div>
+    ${c.canReply ? `<div class="cv-send"><textarea class="f" id="cv-t" rows="2" maxlength="2000" placeholder="اكتب ردك" aria-label="اكتب ردك"></textarea><button type="button" class="btn p" data-act="cv-send">${ic('plane')}<span>ابعت</span></button></div>`
+      : '<p class="cv-note">عدّى 24 ساعة على آخر رسالة من العميل، فميتا مش بتسمح بالرد لحد ما يكتب تاني.</p>'}`;
+  const box = document.getElementById('cv-msgs'); box.scrollTop = box.scrollHeight;
+  const t = document.getElementById('cv-t'); if (!t) return;
+  t.value = CV.draft[c.id] || ''; t.addEventListener('input', () => { CV.draft[c.id] = t.value; });
+  t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACTS['cv-send'](); } });
+}
+ACTS['cv-refresh'] = () => cvLoad();
+ACTS['cv-open'] = id => cvOpen(Number(id));
+ACTS['cv-back'] = () => { CV.id = 0; CV.open = null; const root = document.getElementById('cv'); if (root) root.classList.remove('has-open'); cvDrawOpen(); cvDrawList(); };
+ACTS['cv-send'] = async () => {
+  const t = document.getElementById('cv-t'), id = CV.id, text = t ? t.value.trim() : ''; if (!text || CV.busy) return;
+  CV.busy = true; const btn = document.querySelector('[data-act=cv-send]'); if (btn) btn.disabled = true;
+  try { await cvApi('chatSend', { id, text }); CV.draft[id] = ''; if (CV.id === id) { t.value = ''; CV.last = -1; } await cvLoad(true); }
+  catch (e) { toast(U.safeMsg(e.message), 'bad'); if (btn) btn.disabled = false; }
+  CV.busy = false;
+};
+ACTS['cv-bot'] = async arg => { try { await cvApi('chatBot', { id: CV.id, on: arg === '1' }); toast(arg === '1' ? 'البوت رجع يرد على العميل ده ✓' : 'البوت وقف مع العميل ده', 'ok'); } catch (e) { toast(U.safeMsg(e.message), 'bad'); } cvLoad(true); };
+ACTS['st-save'] = () => run(async () => { const st = S().settings; // Telegram is saved from «الربط»: its values pass through unchanged
+  return E.updateSettings({ issueLimitKg: toI(val('st-l')), telegram: st.telegram, tgToken: st.tgToken, tgChat: st.tgChat, company: { name: val('st-n'), address: val('st-a'), phone: val('st-p'), taxId: val('st-t') } });
+}, 'اتحفظت الإعدادات');
+ACTS['tg-save'] = () => run(async () => {
   const tk = val('st-tk').trim();
   if (U.LIVE && tk) await U.api('setTelegramToken', { token: tk });
-  return E.updateSettings({ issueLimitKg: toI(val('st-l')), telegram: document.getElementById('st-tg').checked, tgToken: U.LIVE ? '' : tk, tgChat: val('st-ch'), company: { name: val('st-n'), address: val('st-a'), phone: val('st-p'), taxId: val('st-t') } });
-}, 'اتحفظت الإعدادات');
+  return E.updateSettings({ issueLimitKg: S().settings.issueLimitKg, telegram: document.getElementById('st-tg').checked, tgToken: U.LIVE ? '' : tk, tgChat: val('st-ch'), company: {} });
+}, 'اتحفظت إعدادات تليجرام');
 ACTS['tg-test'] = async () => { try { if (U.LIVE) { const tk = val('st-tk').trim(); if (tk) await U.api('setTelegramToken', { token: tk }); await U.api('testTelegram', { chat: val('st-ch').trim() }); } else await U.testTelegram(val('st-tk').trim(), val('st-ch').trim()); toast('وصلت رسالة التجربة ✓', 'ok'); } catch (e) { toast('تليجرام: ' + U.safeMsg(e.message, 'مفيش اتصال'), 'bad'); } };
 ACTS['tg-link'] = async () => {
   try {

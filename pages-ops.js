@@ -182,7 +182,7 @@ PAGES.alerts = () => {
   }
   const st = s.settings;
   page('التنبيهات', `<div class="bar">${tb.html}<span class="grow"></span>${s.alerts.some(a => !a.read) ? '<button class="btn" data-act="al-read">تعليم الكل كمقروء</button>' : ''}</div>
-    ${!st.tgToken ? `<div class="note">التنبيهات بتتسجل هنا. ولو عايزها توصل على <b>تليجرام</b>، حط توكن البوت ورقم الشات في ${isOwner() ? '<a href="#settings">الإعدادات</a>' : 'الإعدادات'}.</div>` : ''}
+    ${!st.tgToken ? `<div class="note">التنبيهات بتتسجل هنا. ولو عايزها توصل على <b>تليجرام</b>، حط توكن البوت ورقم الشات في ${isOwner() ? '<a href="#channels">الربط</a>' : 'الربط'}.</div>` : ''}
     <div class="card"><div class="bd">${body}</div></div>`);
 };
 ACTS['al-read'] = id => run(() => E.markAlertsRead(id ? [id] : U.isOwner() || U.role() === 'accountant' ? null : S().alerts.filter(a => !a.read).map(a => a.id).slice(0, 500)));

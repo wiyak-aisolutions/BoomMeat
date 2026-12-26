@@ -57,13 +57,14 @@ function trNames(words) {
   TR_NAMES = { map, re: keys.length ? new RegExp(`(?<![\\u0621-\\u064A])(?:${keys.join('|')})(?![\\u0621-\\u064A])`, 'g') : null };
   return TR_NAMES.re ? TR_NAMES : null;
 }
+const trRaw = n => !!n.parentElement && !!n.parentElement.closest('[data-raw]'); // what a customer wrote stays as written
 function trNode(root) {
   if (LANG !== 'en' || !root) return;
-  if (root.nodeType === 3) { const n = trText(root.nodeValue); if (n !== root.nodeValue) root.nodeValue = n; return; }
+  if (root.nodeType === 3) { if (trRaw(root)) return; const n = trText(root.nodeValue); if (n !== root.nodeValue) root.nodeValue = n; return; }
   if (root.nodeType !== 1) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
-  nodes.forEach(n => { const v = trText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
+  nodes.forEach(n => { if (trRaw(n)) return; const v = trText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
   [root, ...root.querySelectorAll('[placeholder],[title],[aria-label],[data-l],input[disabled]')].forEach(el => {
     if (!el.getAttribute) return;
     for (const a of ['placeholder', 'title', 'aria-label', 'data-l']) { const v = el.getAttribute(a); if (v && /[\u0600-\u06FF]/.test(v)) el.setAttribute(a, trText(v)); }
@@ -103,7 +104,7 @@ const P = {
   moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10', sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4', menu: 'M3 6h18M3 12h18M3 18h18', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
   print: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z', download: 'M12 3v12M7 10l5 5 5-5M4 19h16', check: 'M5 12l5 5 9-10', send: 'M22 2L11 13M22 2l-7 20-4-9-9-4z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L2.8 9.5l6.1-.9z', search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3',
 };
-const PH = { plugs: 'M237.66,18.34a8,8,0,0,0-11.32,0l-52.4,52.41-5.37-5.38a32.05,32.05,0,0,0-45.26,0L100,88.69l-6.34-6.35A8,8,0,0,0,82.34,93.66L88.69,100,65.37,123.31a32,32,0,0,0,0,45.26l5.38,5.37-52.41,52.4a8,8,0,0,0,11.32,11.32l52.4-52.41,5.37,5.38a32,32,0,0,0,45.26,0L156,167.31l6.34,6.35a8,8,0,0,0,11.32-11.32L167.31,156l23.32-23.31a32,32,0,0,0,0-45.26l-5.38-5.37,52.41-52.4A8,8,0,0,0,237.66,18.34Zm-116.29,161a16,16,0,0,1-22.62,0L76.69,157.25a16,16,0,0,1,0-22.62L100,111.31,144.69,156Zm57.94-57.94L156,144.69,111.31,100l23.32-23.31a16,16,0,0,1,22.62,0l22.06,22A16,16,0,0,1,179.31,121.37ZM88.57,35A8,8,0,0,1,103.43,29l8,20A8,8,0,0,1,96.57,55ZM24.57,93A8,8,0,0,1,35,88.57l20,8A8,8,0,0,1,49,111.43l-20-8A8,8,0,0,1,24.57,93ZM231.43,163a8,8,0,0,1-10.4,4.46l-20-8A8,8,0,1,1,207,144.57l20,8A8,8,0,0,1,231.43,163Zm-64,58.06A8,8,0,0,1,152.57,227l-8-20A8,8,0,0,1,159.43,201Z', whatsapp: 'M187.58,144.84l-32-16a8,8,0,0,0-8,.5l-14.69,9.8a40.55,40.55,0,0,1-16-16l9.8-14.69a8,8,0,0,0,.5-8l-16-32A8,8,0,0,0,104,64a40,40,0,0,0-40,40,88.1,88.1,0,0,0,88,88,40,40,0,0,0,40-40A8,8,0,0,0,187.58,144.84ZM152,176a72.08,72.08,0,0,1-72-72A24,24,0,0,1,99.29,80.46l11.48,23L101,118a8,8,0,0,0-.73,7.51,56.47,56.47,0,0,0,30.15,30.15A8,8,0,0,0,138,155l14.61-9.74,23,11.48A24,24,0,0,1,152,176ZM128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z' }; // Phosphor, filled shapes
+const PH = { chats: 'M232.07,186.76a80,80,0,0,0-62.5-114.17A80,80,0,1,0,23.93,138.76l-7.27,24.71a16,16,0,0,0,19.87,19.87l24.71-7.27a80.39,80.39,0,0,0,25.18,7.35,80,80,0,0,0,108.34,40.65l24.71,7.27a16,16,0,0,0,19.87-19.86ZM62,159.5a8.28,8.28,0,0,0-2.26.32L32,168l8.17-27.76a8,8,0,0,0-.63-6,64,64,0,1,1,26.26,26.26A8,8,0,0,0,62,159.5Zm153.79,28.73L224,216l-27.76-8.17a8,8,0,0,0-6,.63,64.05,64.05,0,0,1-85.87-24.88A79.93,79.93,0,0,0,174.7,89.71a64,64,0,0,1,41.75,92.48A8,8,0,0,0,215.82,188.23Z', plane: 'M231.87,114l-168-95.89A16,16,0,0,0,40.92,37.34L71.55,128,40.92,218.67A16,16,0,0,0,56,240a16.15,16.15,0,0,0,7.93-2.1l167.92-96.05a16,16,0,0,0,.05-27.89ZM56,224a.56.56,0,0,0,0-.12L85.74,136H144a8,8,0,0,0,0-16H85.74L56.06,32.16A.46.46,0,0,0,56,32l168,95.83Z', back: 'M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z', sparkle: 'M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z', plugs: 'M237.66,18.34a8,8,0,0,0-11.32,0l-52.4,52.41-5.37-5.38a32.05,32.05,0,0,0-45.26,0L100,88.69l-6.34-6.35A8,8,0,0,0,82.34,93.66L88.69,100,65.37,123.31a32,32,0,0,0,0,45.26l5.38,5.37-52.41,52.4a8,8,0,0,0,11.32,11.32l52.4-52.41,5.37,5.38a32,32,0,0,0,45.26,0L156,167.31l6.34,6.35a8,8,0,0,0,11.32-11.32L167.31,156l23.32-23.31a32,32,0,0,0,0-45.26l-5.38-5.37,52.41-52.4A8,8,0,0,0,237.66,18.34Zm-116.29,161a16,16,0,0,1-22.62,0L76.69,157.25a16,16,0,0,1,0-22.62L100,111.31,144.69,156Zm57.94-57.94L156,144.69,111.31,100l23.32-23.31a16,16,0,0,1,22.62,0l22.06,22A16,16,0,0,1,179.31,121.37ZM88.57,35A8,8,0,0,1,103.43,29l8,20A8,8,0,0,1,96.57,55ZM24.57,93A8,8,0,0,1,35,88.57l20,8A8,8,0,0,1,49,111.43l-20-8A8,8,0,0,1,24.57,93ZM231.43,163a8,8,0,0,1-10.4,4.46l-20-8A8,8,0,1,1,207,144.57l20,8A8,8,0,0,1,231.43,163Zm-64,58.06A8,8,0,0,1,152.57,227l-8-20A8,8,0,0,1,159.43,201Z', }; // Phosphor, filled shapes
 const ic = n => PH[n] ? `<svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${PH[n]}"/></svg>` : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n] || ''}"/></svg>`;
 
 /* ---------- pages registry ---------- */
@@ -113,7 +114,7 @@ const NAV = [
   ['', [['home', 'الرئيسية', 'home', ALL], ['alerts', 'التنبيهات', 'bell', ALL]]],
   ['الإنتاج والمخازن', [['batches', 'التشغيلات', 'batch', ['owner', 'supervisor', 'accountant']], ['worker', 'شاشة العامل', 'hand', ['owner', 'supervisor', 'worker', 'packer']], ['cutting', 'تشغيلات الجزارة', 'knife', ['owner', 'supervisor', 'storekeeper', 'accountant']], ['stock', 'المخزون والدفعات', 'box', ['owner', 'storekeeper', 'supervisor', 'accountant', 'sales']]]],
   ['المشتريات', [['purchases', 'الاستلام والمشتريات', 'truck', ['owner', 'storekeeper', 'accountant']], ['suppliers', 'الموردين', 'users', ['owner', 'storekeeper', 'accountant']]]],
-  ['المبيعات', [['orders', 'طلبات واتساب', 'send', ['owner', 'sales', 'accountant']], ['reviews', 'آراء العملاء', 'star', ['owner', 'sales', 'accountant']], ['invoices', 'الفواتير', 'bill', ['owner', 'sales', 'accountant']], ['products', 'المنتجات', 'box', ['owner', 'storekeeper', 'supervisor', 'sales', 'accountant']], ['customers', 'العملاء', 'users', ['owner', 'sales', 'accountant']], ['items', 'الأصناف والأسعار', 'tag', ['owner', 'storekeeper', 'sales', 'accountant', 'supervisor']]]],
+  ['المبيعات', [['orders', 'طلبات واتساب', 'send', ['owner', 'sales', 'accountant']], ['chats', 'المحادثات', 'chats', ['owner', 'sales']], ['reviews', 'آراء العملاء', 'star', ['owner', 'sales', 'accountant']], ['invoices', 'الفواتير', 'bill', ['owner', 'sales', 'accountant']], ['products', 'المنتجات', 'box', ['owner', 'storekeeper', 'supervisor', 'sales', 'accountant']], ['customers', 'العملاء', 'users', ['owner', 'sales', 'accountant']], ['items', 'الأصناف والأسعار', 'tag', ['owner', 'storekeeper', 'sales', 'accountant', 'supervisor']]]],
   ['الحسابات', [['treasury', 'الخزنة والبنوك', 'cash', ['owner', 'accountant']], ['staff', 'السلف والعهد', 'users', ['owner', 'accountant']], ['expenses', 'المصروفات والإهلاك', 'receipt', ['owner', 'accountant']], ['journal', 'القيود اليومية', 'book', ['owner', 'accountant']], ['coa', 'دليل الحسابات', 'tree', ['owner', 'accountant']], ['reports', 'القوائم المالية', 'chart', ['owner']], ['opening', 'أرصدة البداية', 'book', ['owner', 'accountant']]]],
   ['الإدارة', [['flow', 'مسار البضاعة', 'flow', ALL], ['requests', 'طلبات التعديل', 'check', ['owner']], ['audit', 'سجل الحركات', 'log', ['owner', 'accountant']], ['users', 'المستخدمين', 'shield', ['owner']], ['access', 'الصلاحيات', 'lock', ['owner']], ['channels', 'الربط', 'plugs', ['owner']], ['settings', 'الإعدادات', 'gear', ['owner']]]],
 ];
@@ -816,19 +817,19 @@ function safeMsg(m, fallback) {
 // a dead connection must not leave «جاري الحفظ…» up forever: the request is dropped after `ms`. RID is not changed on a timeout, so saving again is not recorded twice
 const SLOW_NET = 'النت ضعيف، جرّب تاني';
 function timeLimit(ms) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return { signal: c.signal, done: () => clearTimeout(t) }; }
-async function api(op, args) {
+async function api(op, args, quiet) { // quiet: a background read (no «جاري الحفظ…», and the save id is left alone)
   const { data: { session } } = await SB.auth.getSession();
   if (!session) { location.reload(); throw new Error('سجل دخول تاني'); }
-  busy(true);
+  if (!quiet) busy(true);
   const tl = timeLimit(25000);
   try {
-    const r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify({ op, args, rid: RID }), signal: tl.signal });
+    const r = await fetch(`${CFG.url}/functions/v1/erp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.anonKey }, body: JSON.stringify(quiet ? { op, args } : { op, args, rid: RID }), signal: tl.signal });
     let j = {}; try { j = await r.json(); } catch (e) { if (tl.signal.aborted) throw e; /* non-json */ }
     if (!r.ok) throw new Error(safeMsg(j.error, 'السيرفر مش بيرد، جرّب تاني'));
-    RID = newRid();
+    if (!quiet) RID = newRid();
     return j;
   } catch (e) { if (tl.signal.aborted) throw new Error(SLOW_NET); if (e instanceof TypeError) throw new Error('مفيش اتصال بالإنترنت'); throw e; }
-  finally { tl.done(); busy(false); }
+  finally { tl.done(); if (!quiet) busy(false); }
 }
 async function fetchBooks() { // cost roles read the books directly; everyone else gets the copy the server filters for their screens
   if (E.ROLES[PROFILE.role] && E.ROLES[PROFILE.role].cost) {
