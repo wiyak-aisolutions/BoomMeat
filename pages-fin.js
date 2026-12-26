@@ -1112,7 +1112,7 @@ const CH_IC = { wa: 'whatsapp', ms: 'messenger', ig: 'instagram' }, CH_NAME = { 
 const CV = { id: 0, chats: [], open: null, last: 0, timer: 0, busy: false, draft: {}, sig: '' };
 const CV_DEMO = (() => { const t = Date.now(), m = (dir, body, min, by = '') => ({ id: t - min, dir, kind: 'text', body, by, at: t - min * 60000 });
   return { chats: [{ id: 1, channel: 'wa', name: 'أحمد سمير', phone: '+201001234567', lastAt: t - 120000, lastText: 'تمام، مستني الأوردر', unread: 2, canReply: true, botOff: false, botBack: 0 },
-      { id: 2, channel: 'ms', name: 'سارة علي', phone: '', lastAt: t - 1500000, lastText: 'الكفتة بكام الكيلو؟', unread: 1, canReply: true, botOff: false, botBack: 0 },
+      { id: 2, channel: 'ms', name: 'سارة علي', phone: '', lastAt: t - 1500000, lastText: 'الكفتة بكام الكيلو؟', unread: 1, canReply: true, botOff: true, botBack: t + 2400000, bot: false },
       { id: 3, channel: 'ig', name: 'mona.kitchen', phone: '', lastAt: t - 5400000, lastText: 'أهلاً يا منى، معاك فريق بوم ميت', unread: 0, canReply: true, botOff: true, botBack: t + 2400000 },
       { id: 4, channel: 'wa', name: 'محمود حسن', phone: '+201112223334', lastAt: t - 97200000, lastText: 'شكراً لاختيارك بوم ميت 🐂', unread: 0, canReply: false, botOff: false, botBack: 0 }],
     msgs: { 1: [m('in', 'السلام عليكم، عايز 2 كيلو برجر و كيلو كفتة', 9), m('bot', 'وعليكم السلام 🐂\nضفت 2 كيلو برجر وكيلو كفتة.\nالإجمالي 1,390 ج شامل التوصيل.\n▫️ أكد الطلب\n▫️ عدّل', 8), m('in', 'أكد الطلب', 4), m('in', 'تمام، مستني الأوردر', 2)],
@@ -1140,7 +1140,7 @@ async function cvLoad(quiet) {
 function cvDrawList() {
   const b = document.getElementById('cv-list'), sig = CV.id + JSON.stringify(CV.chats.map(c => [c.id, c.lastAt, c.unread, c.botOff, c.name])) + Math.floor(Date.now() / 60000); if (!b || sig === CV.sig) return; CV.sig = sig;
   b.innerHTML = CV.chats.length ? `<ul class="cv-ul">${CV.chats.map(c => `<li><button type="button" class="cv-it ${c.id === CV.id ? 'on' : ''}" data-act="cv-open" data-arg="${c.id}"><span class="cv-ch">${logo(CH_IC[c.channel])}</span>
-      <span class="cv-m"><b>${cvName(c)}</b><small data-raw>${esc(c.lastText)}</small></span><span class="cv-e"><small>${waAgo(c.lastAt)}</small>${c.unread ? `<span class="cv-n">${c.unread}</span>` : c.botOff ? '<span class="pill mut">البوت واقف</span>' : ''}</span></button></li>`).join('')}</ul>`
+      <span class="cv-m"><b>${cvName(c)}</b><small data-raw>${esc(c.lastText)}</small></span><span class="cv-e"><small>${waAgo(c.lastAt)}</small>${c.unread ? `<span class="cv-n">${c.unread}</span>` : c.botOff && c.bot !== false ? '<span class="pill mut">البوت واقف</span>' : ''}</span></button></li>`).join('')}</ul>`
     : '<div class="cv-pad"><p class="ch-lead">لسه مفيش محادثات. أول ما عميل يكتب على واتساب أو ماسنجر أو إنستجرام، رسالته هتظهر هنا.</p></div>';
 }
 async function cvOpen(id, quiet) {
@@ -1157,8 +1157,8 @@ function cvDrawOpen() {
   const { chat: c, msgs } = CV.open, who = { bot: 'البوت', team: 'الفريق' };
   b.innerHTML = `<div class="cv-hd"><button type="button" class="icon-btn cv-back" data-act="cv-back" aria-label="رجوع للمحادثات">${ic('back')}</button><span class="cv-ch">${logo(CH_IC[c.channel])}</span>
       <span class="cv-m"><b>${cvName(c)}</b><small>${CH_NAME[c.channel]}${c.name && c.phone ? ` · <span dir="ltr">${esc(c.phone)}</span>` : ''}</small></span>
-      <button type="button" class="btn sm" data-act="cv-bot" data-arg="${c.botOff ? 1 : 0}">${c.botOff ? 'رجّع البوت' : 'وقّف البوت'}</button></div>
-    ${c.botOff ? `<p class="cv-note">${c.botBack ? `البوت واقف مع العميل ده لحد <span>${cvClock(c.botBack)}</span> وبعدها يرجع لوحده.` : 'البوت واقف مع العميل ده لحد ما ترجّعه.'}</p>` : ''}
+      ${c.bot === false ? '' : `<button type="button" class="btn sm" data-act="cv-bot" data-arg="${c.botOff ? 1 : 0}">${c.botOff ? 'رجّع البوت' : 'وقّف البوت'}</button>`}</div>
+    ${c.botOff && c.bot !== false ? `<p class="cv-note">${c.botBack ? `البوت واقف مع العميل ده لحد <span>${cvClock(c.botBack)}</span> وبعدها يرجع لوحده.` : 'البوت واقف مع العميل ده لحد ما ترجّعه.'}</p>` : ''}
     <div class="cv-msgs" id="cv-msgs" tabindex="0" role="log" aria-label="رسايل المحادثة">${msgs.map(m => `<div class="cv-b ${m.dir}">${m.body ? `<p data-raw>${esc(m.body)}</p>` : `<p>${m.kind === 'image' ? 'صورة' : 'رسالة من غير نص'}</p>`}<small>${m.dir === 'in' ? '' : `<span>${m.dir === 'team' && m.by ? esc(m.by) : who[m.dir]}</span> · `}<span>${cvWhen(m.at)}</span></small></div>`).join('')}</div>
     ${c.canReply ? `<div class="cv-send"><textarea class="f" id="cv-t" rows="2" maxlength="2000" placeholder="اكتب ردك" aria-label="اكتب ردك"></textarea><button type="button" class="btn p" data-act="cv-send">${ic('plane')}<span>ابعت</span></button></div>`
       : '<p class="cv-note">عدّى 24 ساعة على آخر رسالة من العميل، فميتا مش بتسمح بالرد لحد ما يكتب تاني.</p>'}`;
