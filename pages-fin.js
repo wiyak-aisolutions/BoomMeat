@@ -877,8 +877,8 @@ const waAgo = ms => {
 };
 PAGES.channels = () => {
   page('الربط', `<div class="card ch"><div class="hd"><span class="ch-ic">${logo('meta')}</span><h3>ميتا بيزنس</h3></div><div class="bd">
-      <p class="ch-lead">ربطة واحدة بمفتاح واحد من بيزنس ميتا تجمع واتساب وماسنجر وإنستجرام. كل الرسايل تظهر في «المحادثات»، والبوت يرد على القناة اللي تشغّله عليها.</p>
-      <div class="bar"><button class="btn p lg" data-act="meta-link">${ic('plugs')} اربط بيزنس ميتا</button></div>
+      <p class="ch-lead">سجّل دخول مرة واحدة واختار البيزنس، وواتساب وماسنجر وإنستجرام يتربطوا مع بعض. كل الرسايل تظهر في «المحادثات».</p>
+      <div class="bar"><button class="btn lg ch-fb" id="meta-main" data-act="meta-go">${logo('meta')} سجّل دخول بفيسبوك</button><button class="btn" data-act="ch-refresh">حدّث الحالة</button><button class="btn ch-quiet" data-act="meta-link">طرق تانية للربط</button></div>
       <section class="ch-sec"><div class="ch-sh"><span class="ch-ic">${logo('whatsapp')}</span><h4>واتساب</h4><span class="tools" id="wa-st"></span></div><div id="wa-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></section>
       <section class="ch-sec"><div class="ch-sh"><span class="ch-ic">${logo('messenger')}</span><h4>ماسنجر</h4><span class="tools" id="ms-st"></span></div><div id="ms-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></section>
       <section class="ch-sec"><div class="ch-sh"><span class="ch-ic">${logo('instagram')}</span><h4>إنستجرام</h4><span class="tools" id="ig-st"></span></div><div id="ig-box" aria-live="polite"><p class="crumb">جاري التحميل…</p></div></section>
@@ -910,10 +910,11 @@ async function loadWa() {
     <dl class="ch-dl"><div><dt>اسم الرقم</dt><dd>${esc(w.name || '—')}</dd></div><div><dt>الرقم</dt><dd dir="ltr">${esc(w.number || '—')}</dd></div>
       <div><dt>جودة الرقم</dt><dd>${WA_Q[w.quality] || 'لسه متحددتش'}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.lastIn ? waAgo(w.lastIn) : 'لسه مفيش'}</dd></div>
       ${w.usage ? `<div><dt>رسايل الشهر ده</dt><dd>${Number(w.usage.n).toLocaleString('en-US')}</dd></div><div><dt>تكلفة ميتا الشهر ده</dt><dd dir="ltr">${Number(w.usage.cost).toFixed(2)} ${esc(w.usage.currency || '')}</dd></div>` : ''}</dl>
-    <p class="crumb ch-lead">الرد على العميل خلال ٢٤ ساعة من رسالته مجاني عند ميتا. الفواتير وطريقة الدفع في صفحة الفواتير عندهم.</p>
+    <p class="crumb ch-lead">الرد خلال ٢٤ ساعة من رسالة العميل مجاني عند ميتا.</p>
     <label class="ch-bot"><span><b>البوت بيرد على العملاء</b><small>${w.botOn ? 'شغال' : 'متوقف: الرسايل بتوصل ومحدش بيرد عليها'}</small></span><input type="checkbox" role="switch" class="ch-sw" id="wa-bot" ${w.botOn ? 'checked' : ''}></label>
-    <div class="bar">${w.state === 'ok' ? `<a class="btn p" href="https://wa.me/${esc(String(w.number || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">${ic('send')} جرّب البوت</a>` : '<button class="btn p" data-act="meta-link">اربطه تاني</button>'}
-      <button class="btn" data-act="wa-refresh">حدّث الحالة</button>${outLink('https://business.facebook.com/billing_hub/', 'فواتير ميتا')}${w.state === 'ok' ? '<button class="btn" data-act="meta-link">غيّر الرقم</button>' : ''}<button class="btn dan" data-act="wa-unlink">افصل الرقم</button></div>`;
+    <div class="bar">${w.state === 'ok' ? `<a class="btn p" href="https://wa.me/${esc(String(w.number || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">${ic('send')} جرّب البوت</a>` : '<button class="btn p" data-act="meta-go">اربطه تاني</button>'}
+      ${outLink('https://business.facebook.com/billing_hub/', 'فواتير ميتا')}<button class="btn dan ch-end" data-act="wa-unlink">افصل الرقم</button></div>`;
+  metaMain();
   document.getElementById('wa-bot').onchange = async e => {
     const el = e.target, on = el.checked; el.disabled = true;
     try { await waApi('waBot', { on }); toast(on ? 'البوت اشتغل ✓' : 'البوت وقف', 'ok'); } catch (x) { toast(U.safeMsg(x.message), 'bad'); }
@@ -921,6 +922,9 @@ async function loadWa() {
   };
 }
 ACTS['wa-refresh'] = () => loadWa();
+ACTS['ch-refresh'] = () => { loadWa(); loadSoc(); };
+const metaMain = () => { const b = document.getElementById('meta-main'); if (b) { b.className = 'btn ch-fb'; b.innerHTML = logo('meta') + ' غيّر الربط'; } };
+ACTS['meta-go'] = async () => { try { await metaSignIn(); } catch (e) { toast(U.safeMsg(e.message), 'bad'); } }; // straight to Facebook, like any "continue with" button // once something is linked the big call to action steps back
 /* ---------- one Meta key: the server finds the number, the Page and Instagram; the owner picks and links them together ---------- */
 async function metaApi(op, a) { // the training copy plays the same steps on made-up data
   if (U.LIVE) return (await U.api(op, a || {})).result;
@@ -1069,11 +1073,11 @@ async function loadSoc() {
   mst.innerHTML = chip;
   ms.innerHTML = `${tip ? `<div class="note ${tone}" style="margin-bottom:14px">${tip}</div>` : ''}
     <dl class="ch-dl"><div><dt>الصفحة</dt><dd>${esc(w.name || '—')}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.ms.lastIn ? waAgo(w.ms.lastIn) : 'لسه مفيش'}</dd></div></dl>${sw('ms-bot', w.ms.botOn)}
-    <div class="bar">${w.state === 'ok' ? '' : '<button class="btn p" data-act="meta-link">اربط الصفحة تاني</button>'}<button class="btn" data-act="soc-refresh">حدّث الحالة</button>${w.state === 'ok' ? '<button class="btn" data-act="meta-link">غيّر الصفحة</button>' : ''}<button class="btn dan" data-act="soc-unlink">افصل الصفحة</button></div>`;
+    <div class="bar">${w.state === 'ok' ? '' : '<button class="btn p" data-act="meta-go">اربط الصفحة تاني</button>'}<button class="btn dan ch-end" data-act="soc-unlink">افصل الصفحة</button></div>`;
+  metaMain();
   if (w.ig.has) {
     ist.innerHTML = chip;
-    ig.innerHTML = `<dl class="ch-dl"><div><dt>الحساب</dt><dd dir="ltr">@${esc(w.ig.user || '—')}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.ig.lastIn ? waAgo(w.ig.lastIn) : 'لسه مفيش'}</dd></div></dl>${sw('ig-bot', w.ig.botOn)}
-      <p class="crumb ch-lead">لازم «السماح بالوصول للرسايل» يكون شغال في إعدادات إنستجرام، من الرسايل ثم أدوات متصلة.</p>`;
+    ig.innerHTML = `<dl class="ch-dl"><div><dt>الحساب</dt><dd dir="ltr">@${esc(w.ig.user || '—')}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.ig.lastIn ? waAgo(w.ig.lastIn) : 'لسه مفيش'}</dd></div></dl>${sw('ig-bot', w.ig.botOn)}${w.ig.lastIn ? '' : '<p class="crumb ch-lead">لازم «السماح بالوصول للرسايل» يكون شغال في إعدادات إنستجرام، من الرسايل ثم أدوات متصلة.</p>'}`;
   } else {
     ist.innerHTML = '<span class="chip">مش متوصل</span>';
     ig.innerHTML = `<div class="note">الصفحة مش متصل بيها حساب إنستجرام. وصّل الحساب من إعدادات الصفحة في فيسبوك، وبعدها دوس «حدّث الحالة».</div><div class="bar" style="margin-top:12px"><button class="btn" data-act="soc-refresh">حدّث الحالة</button></div>`;
