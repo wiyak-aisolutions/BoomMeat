@@ -1007,7 +1007,7 @@ async function aiApi(op, a) { // the training copy plays the same steps on made-
   if (op === 'aiRemove') AI_DEMO = { linked: false };
   return { ...AI_DEMO };
 }
-const AI_URL = { signin: 'https://aistudio.google.com/', pay: 'https://aistudio.google.com/projects', keys: 'https://aistudio.google.com/api-keys', bill: 'https://aistudio.google.com/billing' };
+const AI_URL = { signin: 'https://aistudio.google.com/api-keys', pay: 'https://aistudio.google.com/projects', keys: 'https://aistudio.google.com/api-keys', bill: 'https://aistudio.google.com/billing' };
 const AI_STATE = { ok: ['ok', 'شغال', ''], credit: ['bad', 'الرصيد خلص', 'البوت بيرد بالقوايم والأزرار بس. اشحن الرصيد في جوجل، وبعدها دوس «جرّب المفتاح».'], key: ['bad', 'المفتاح وقف', 'المفتاح اتلغى أو اتغير في جوجل. اعمل مفتاح جديد، ودوس «غيّر المفتاح».'],
   denied: ['bad', 'المفتاح مالوش صلاحية', 'المفتاح ده مش مسموحله يستخدم Gemini. اعمل مفتاح جديد من Google AI Studio، ودوس «غيّر المفتاح».'], free: ['warn', 'على الحد المجاني', 'الدفع لسه مش متفعّل في جوجل، فبعض الرسايل بتترفض. فعّل الدفع، وبعدها دوس «جرّب المفتاح».'],
   cap: ['warn', 'وصل لحد اليوم', 'البوت رد على ٣٠٠٠ رسالة النهارده، ووقفنا الاستهلاك عشان الرصيد. هيرجع لوحده بكرة.'] };
