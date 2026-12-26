@@ -1287,7 +1287,7 @@ function catalog(phone) { // read-only view for the bot: prices in EGP per kg, s
   const c = customerByPhone(phone), kind = c && c.kind === 'wholesale' ? 'wholesale' : 'retail';
   return {
     customer: c ? { name: c.name, kind } : null, kind, vatRate: S.settings.vatRate, deliveryFee: egpOf(deliveryFeeNow()),
-    products: S.items.filter(i => i.cat === 'product' && i.active !== false).map(i => ({
+    products: S.items.filter(i => i.cat === 'product' && i.active !== false && i.bot !== false).map(i => ({
       id: i.id, code: i.code, name: i.name, group: i.group || '', pricePerKg: egpOf(priceFor(i, c || { kind })), retailPerKg: egpOf(i.priceRetail), wholesalePerKg: egpOf(i.priceWholesale),
       packs: packsOf(i).map(size => ({ size, price: egpOf(mulDiv(size, priceFor(i, c || { kind }), 1000)), inStock: Math.floor(orderable(i.id, size) / size) })),
     })),
@@ -1306,7 +1306,8 @@ function orderStatus(phone) {
 function olog(o, action, note) { (o.log || (o.log = [])).push({ at: stamp(today()), by: S.currentUser, action, note: String(note || '').slice(0, 200) }); if (o.log.length > 100) o.log.splice(0, o.log.length - 100); }
 function placeOrder({ phone, name, address, method, lines, note, test, expectTotal, channel }) {
   return tx(() => { // no perm(): only the shop endpoint (shared key) reaches this; it is not in the dashboard op list
-    const ph = normPhone(phone);
+    const ph = normPhone(phone), tidy = v => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/^[\s=+@-]+/, '').replace(/\s+/g, ' ').trim(); // typed by a stranger: no markup, no control characters, no spreadsheet formula
+    name = tidy(name); address = tidy(address); note = tidy(note);
     need(/^\d{8,15}$/.test(ph), 'رقم التليفون غير صحيح');
     need(name && String(name).trim().length >= 2 && String(name).trim().length <= 60, 'اكتب الاسم');
     need(address && String(address).trim().length >= 5 && String(address).trim().length <= 300, 'اكتب العنوان بالتفصيل');
@@ -1322,7 +1323,7 @@ function placeOrder({ phone, name, address, method, lines, note, test, expectTot
         need(isInt(g) && g > 0 && (p.unit !== 'kg' || (g >= 250 && g <= 200000)) && (p.unit === 'kg' || g <= 200), p.unit === 'kg' ? `وزن "${p.name}" لازم يكون من ربع كيلو لـ ٢٠٠ كيلو` : 'عدد غير صحيح');
         const k = p.id + ':1'; merged.set(k, { productId: p.id, packSize: 1, raw: true, count: (merged.get(k) || { count: 0 }).count + g }); continue;
       }
-      need(p.cat === 'product' && p.active !== false, 'صنف غير متاح');
+      need(p.cat === 'product' && p.active !== false && p.bot !== false, 'صنف غير متاح'); // bot: false = the owner took it off the bot
       need(packsOf(p).includes(ln.packSize), `عبوة ${ln.packSize} جم مش متاحة لـ ${p.name}`);
       need(isInt(ln.count) && ln.count > 0 && ln.count <= 200, 'عدد غير صحيح');
       const k = p.id + ':' + ln.packSize; merged.set(k, { productId: p.id, packSize: ln.packSize, count: (merged.get(k) || { count: 0 }).count + ln.count });
@@ -1940,6 +1941,7 @@ function saveItem(o) {
       if (it.cat !== o.cat) need(!S.lots.some(l => l.itemId === it.id), 'مينفعش تغيّر نوع صنف عليه حركات');
       if (it.cat === 'product' && o.group) it.group = o.group;
       if (it.cat === 'product' && o.packs) it.packs = cleanPacks(o.packs);
+      if ('bot' in o) { if (o.cat === 'product' && o.bot === false) it.bot = false; else delete it.bot; } // off the bot: still sold from the system
       if (sub) it.sub = sub; else delete it.sub;
       if (fixedCost != null) it.fixedCost = fixedCost; else delete it.fixedCost;
       if (o.cat === 'pack') linkPack(it, o);
@@ -1949,7 +1951,7 @@ function saveItem(o) {
     }
     need(!S.items.some(i => i.name === o.name.trim()), 'فيه صنف بنفس الاسم');
     const it = { id: uid('IT'), code: o.code, name: o.name.trim(), cat: o.cat, unit: o.cat === 'pack' ? 'pc' : o.unit, priceRetail: o.priceRetail || 0, priceWholesale: o.priceWholesale || 0, minQty: o.minQty || 0, vat: o.vat || 0, active: true };
-    if (o.cat === 'product') { it.packs = o.packs ? cleanPacks(o.packs) : PACK_SIZES.slice(); it.group = o.group || 'مصنعات'; }
+    if (o.cat === 'product') { it.packs = o.packs ? cleanPacks(o.packs) : PACK_SIZES.slice(); it.group = o.group || 'مصنعات'; if (o.bot === false) it.bot = false; }
     if (o.cat === 'pack') linkPack(it, o);
     if (sub) it.sub = sub;
     if (fixedCost != null) it.fixedCost = fixedCost;

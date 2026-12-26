@@ -1,3 +1,5 @@
+// Back from «سجّل دخول بفيسبوك»: keep the one-time code for the links page and clean it out of the address bar.
+try { const q = new URLSearchParams(location.search); if (q.get('state') && (q.get('code') || q.get('error'))) { sessionStorage.setItem('meta_ret', JSON.stringify({ code: (q.get('code') || '').slice(0, 2000), state: (q.get('state') || '').slice(0, 64) })); history.replaceState(null, '', location.pathname + '#channels'); } } catch (_e) { /* private mode: the owner signs in again */ }
 /* Boom Meat ERP — UI core: helpers, layout, router, modals, charts, Telegram */
 (function () {
 'use strict';

@@ -541,7 +541,8 @@ ACTS['item-edit'] = id => {
   const used = id && S().lots.some(l => l.itemId === id);
   modal(id ? 'تعديل ' + esc(it.name) : 'صنف جديد', `<div class="fgrid"><label class="fld"><span>الكود</span><input class="f" value="${id ? esc(it.code) : 'بيتعمل تلقائي'}" disabled dir="${id ? 'ltr' : 'auto'}"></label><label class="fld"><span>الاسم</span><input class="f" id="ie-n" value="${esc(it.name)}"></label>
     <label class="fld"><span>النوع</span><select class="f" id="ie-t" ${used ? 'disabled' : ''}>${Object.entries(E.CAT_NAME).map(([k, n]) => `<option value="${k}" ${it.cat === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <label class="fld"><span>القسم (للمنتجات)</span><select class="f" id="ie-g">${['مصنعات', 'قطعيات', 'قطعيات مميزة', 'مقبلات', 'لحوم باردة'].map(g => `<option ${it.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+    <label class="fld"><span>القسم (للمنتجات)</span><select class="f" id="ie-g">${[...new Set([...(it.group ? [it.group] : []), 'مصنعات', 'قطعيات', 'قطعيات مميزة', 'مقبلات', 'لحوم باردة'])].map(g => `<option ${it.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
+    ${it.cat === 'product' || !id ? `<label class="fld"><span>البوت (للمنتجات)</span><select class="f" id="ie-b"><option value="1">يظهر في البوت</option><option value="0" ${it.bot === false ? 'selected' : ''}>مخفي من البوت</option></select><small class="crumb">المخفي بيفضل يتباع من السيستم عادي، بس البوت مش بيعرضه ولا بياخد عليه طلبات.</small></label>` : ''}
     ${it.cat === 'product' || !id ? `<div class="fld"><span>العبوات المتاحة (للمنتجات)</span><div class="pk-opts">${[...new Set([...E.PACK_SIZES, ...(it.packs || [])])].sort((a, b) => a - b).map(z => `<label><input type="checkbox" class="ie-pk" value="${z}" ${(it.packs || E.PACK_SIZES).includes(z) ? 'checked' : ''}> ${packName(z)}</label>`).join('')}</div></div>` : ''}
     <label class="fld"><span>رقم ثابت للكيلو: التكلفة وسعر البيع (ج) — اختياري</span><input class="f" id="ie-fc" type="number" min="0" step="0.5" value="${it.fixedCost != null ? it.fixedCost / 100 : ''}" placeholder="مثلًا مفاريم 350، غضاريف 35، بوش 150، عضم 0"><small class="crumb">لو اتكتب، الصنف ده بيتحسب وبيتباع بالرقم ده بس (من غير قطاعي وجملة)</small></label>
     <label class="fld"><span>القسم في شاشة العامل (للحوم)</span><input class="f" id="ie-s" list="ie-sl" value="${esc(it.sub || '')}" placeholder="بلدي فريش، برازيلي، دهون…"><datalist id="ie-sl">${[...new Set([...E.MEAT_SECTIONS, ...S().items.map(i => i.sub).filter(Boolean)])].map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
@@ -551,7 +552,7 @@ ACTS['item-edit'] = id => {
     ${used ? '<div class="crumb">النوع والوحدة مقفولين لأن الصنف عليه حركات.</div>' : ''}<div class="crumb">سعر القطاعي للقطعيات بيستخدم كمان في توزيع تكلفة التقطيع.</div>`,
   { save: async () => { const unit = val('ie-u'), r_ = toP(val('ie-r')) || 0, w_ = toP(val('ie-w')) || 0, c_ = id ? E.itemCost(id).v : 0, nm_ = val('ie-n');
     if (val('ie-t') !== 'pack' && val('ie-fc') === '') U.priceCheck([{ name: nm_ + ' قطاعي', price: r_, refs: [c_, w_ < r_ * 3 && w_ * 3 > r_ ? w_ : 0] }, { name: nm_ + ' جملة', price: w_, refs: [c_, r_] }]);
-    await E.saveItem({ id, name: val('ie-n'), group: val('ie-g'), cat: val('ie-t'), unit, priceRetail: toP(val('ie-r')) || 0, priceWholesale: toP(val('ie-w')) || 0, minQty: unit === 'kg' ? toG(val('ie-m')) || 0 : toI(val('ie-m')) || 0, vat: 0, sub: val('ie-s'), fixedCost: val('ie-fc') === '' ? null : toP(val('ie-fc')), ...(val('ie-t') === 'product' ? { packs: [...document.querySelectorAll('.ie-pk:checked')].map(x => +x.value) } : {}), ...(val('ie-t') === 'pack' && document.getElementById('ie-pf') ? { packFor: toI(val('ie-pf')) || 0, sticker: val('ie-st') === '1' } : {}) }); toast('اتحفظ', 'ok'); } });
+    await E.saveItem({ id, name: val('ie-n'), group: val('ie-g'), cat: val('ie-t'), unit, priceRetail: toP(val('ie-r')) || 0, priceWholesale: toP(val('ie-w')) || 0, minQty: unit === 'kg' ? toG(val('ie-m')) || 0 : toI(val('ie-m')) || 0, vat: 0, sub: val('ie-s'), fixedCost: val('ie-fc') === '' ? null : toP(val('ie-fc')), ...(val('ie-t') === 'product' ? { packs: [...document.querySelectorAll('.ie-pk:checked')].map(x => +x.value), ...(document.getElementById('ie-b') ? { bot: val('ie-b') !== '0' } : {}) } : {}), ...(val('ie-t') === 'pack' && document.getElementById('ie-pf') ? { packFor: toI(val('ie-pf')) || 0, sticker: val('ie-st') === '1' } : {}) }); toast('اتحفظ', 'ok'); } });
   const fc = document.getElementById('ie-fc'), lock = () => { const on = fc.value !== ''; for (const k of ['ie-r', 'ie-w']) { const el = document.getElementById(k); el.disabled = on; if (on) el.value = fc.value; } };
   fc.oninput = lock; lock();
 };
@@ -859,7 +860,7 @@ async function waApi(op, a) { // the training copy has no server: it plays the s
   if (op === 'waCheck' || op === 'waLink') {
     if (!/^\d{8,25}$/.test(a.phoneId)) throw new Error('رقم التعريف لازم يكون أرقام بس');
     if (!/^\d{8,25}$/.test(a.wabaId)) throw new Error('رقم حساب واتساب لازم يكون أرقام بس');
-    if (op === 'waLink') WA_DEMO = { linked: true, state: 'ok', name: 'Boom Meat', number: '+20 10 0000 0000', quality: 'GREEN', botOn: true, lastIn: Date.now() - 300000 };
+    if (op === 'waLink') WA_DEMO = { linked: true, state: 'ok', name: 'Boom Meat', number: '+20 10 0000 0000', quality: 'GREEN', botOn: true, lastIn: Date.now() - 300000, usage: { n: 1830, cost: 0, currency: 'USD' } };
     return { name: 'Boom Meat', number: '+20 10 0000 0000', quality: 'GREEN', needPin: false, elsewhere: false };
   }
   if (op === 'waBot') WA_DEMO.botOn = a.on;
@@ -891,7 +892,7 @@ PAGES.channels = () => {
       <div class="bar"><button class="btn" data-act="tg-test">${ic('send')} إرسال رسالة تجربة</button><span class="crumb">بيتبعت: تجاوز حد الصرف، طلبات التصحيح، الأصناف اللي قربت تخلص، والصلاحيات.</span></div>
       <div class="note">${U.LIVE ? 'التوكن بيتحفظ على السيرفر بس، ومحدش يقدر يشوفه من الشاشات.' : 'في نسخة التدريب التوكن بيتحفظ على الجهاز ده بس.'}</div>
       <div class="bar"><button class="btn p" data-act="tg-save">احفظ إعدادات تليجرام</button></div></div></div>`);
-  setTimeout(() => { loadWa(); loadAi(); loadSoc(); if (U.LIVE) loadViewers(); });
+  setTimeout(() => { loadWa(); loadAi(); loadSoc(); metaReturn(); if (U.LIVE) loadViewers(); });
 };
 async function loadWa() {
   if (!document.getElementById('wa-box')) return;
@@ -907,10 +908,12 @@ async function loadWa() {
   st.innerHTML = `<span class="chip ch-${tone}"><i aria-hidden="true"></i>${label}</span>`;
   box.innerHTML = `${tip ? `<div class="note ${tone}" style="margin-bottom:14px">${tip}</div>` : ''}
     <dl class="ch-dl"><div><dt>اسم الرقم</dt><dd>${esc(w.name || '—')}</dd></div><div><dt>الرقم</dt><dd dir="ltr">${esc(w.number || '—')}</dd></div>
-      <div><dt>جودة الرقم</dt><dd>${WA_Q[w.quality] || 'لسه متحددتش'}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.lastIn ? waAgo(w.lastIn) : 'لسه مفيش'}</dd></div></dl>
+      <div><dt>جودة الرقم</dt><dd>${WA_Q[w.quality] || 'لسه متحددتش'}</dd></div><div><dt>آخر رسالة من عميل</dt><dd>${w.lastIn ? waAgo(w.lastIn) : 'لسه مفيش'}</dd></div>
+      ${w.usage ? `<div><dt>رسايل الشهر ده</dt><dd>${Number(w.usage.n).toLocaleString('en-US')}</dd></div><div><dt>تكلفة ميتا الشهر ده</dt><dd dir="ltr">${Number(w.usage.cost).toFixed(2)} ${esc(w.usage.currency || '')}</dd></div>` : ''}</dl>
+    <p class="crumb ch-lead">الرد على العميل خلال ٢٤ ساعة من رسالته مجاني عند ميتا. الفواتير وطريقة الدفع في صفحة الفواتير عندهم.</p>
     <label class="ch-bot"><span><b>البوت بيرد على العملاء</b><small>${w.botOn ? 'شغال' : 'متوقف: الرسايل بتوصل ومحدش بيرد عليها'}</small></span><input type="checkbox" role="switch" class="ch-sw" id="wa-bot" ${w.botOn ? 'checked' : ''}></label>
     <div class="bar">${w.state === 'ok' ? `<a class="btn p" href="https://wa.me/${esc(String(w.number || '').replace(/\D/g, ''))}" target="_blank" rel="noopener">${ic('send')} جرّب البوت</a>` : '<button class="btn p" data-act="meta-link">اربطه تاني</button>'}
-      <button class="btn" data-act="wa-refresh">حدّث الحالة</button>${w.state === 'ok' ? '<button class="btn" data-act="meta-link">غيّر الرقم</button>' : ''}<button class="btn dan" data-act="wa-unlink">افصل الرقم</button></div>`;
+      <button class="btn" data-act="wa-refresh">حدّث الحالة</button>${outLink('https://business.facebook.com/billing_hub/', 'فواتير ميتا')}${w.state === 'ok' ? '<button class="btn" data-act="meta-link">غيّر الرقم</button>' : ''}<button class="btn dan" data-act="wa-unlink">افصل الرقم</button></div>`;
   document.getElementById('wa-bot').onchange = async e => {
     const el = e.target, on = el.checked; el.disabled = true;
     try { await waApi('waBot', { on }); toast(on ? 'البوت اشتغل ✓' : 'البوت وقف', 'ok'); } catch (x) { toast(U.safeMsg(x.message), 'bad'); }
@@ -921,40 +924,66 @@ ACTS['wa-refresh'] = () => loadWa();
 /* ---------- one Meta key: the server finds the number, the Page and Instagram; the owner picks and links them together ---------- */
 async function metaApi(op, a) { // the training copy plays the same steps on made-up data
   if (U.LIVE) return (await U.api(op, a || {})).result;
-  if (!/^[A-Za-z0-9_-]{40,1000}$/.test(a.token)) throw new Error('المفتاح ناقص أو فيه مسافات، انسخه كامل من ميتا');
-  if (op === 'metaFind') return { can: { wa: true, ms: true, ig: true }, numbers: [{ phoneId: '111111111111', wabaId: '222222222222', number: '+20 10 0000 0000', name: 'Boom Meat', needPin: false }], pages: [{ pageId: '555555555555', name: 'Boom Meat', ig: 'boom.meat' }] };
+  if (op === 'metaLoginUrl') return { ready: true, url: '' };
+  if (op === 'metaSetup') return { ready: true };
+  if (!a.pending && op !== 'metaLogin' && !/^[A-Za-z0-9_-]{40,1000}$/.test(a.token)) throw new Error('المفتاح ناقص أو فيه مسافات، انسخه كامل من ميتا');
+  if (op === 'metaFind' || op === 'metaLogin') return { can: { wa: true, ms: true, ig: true }, numbers: [{ phoneId: '111111111111', wabaId: '222222222222', number: '+20 10 0000 0000', name: 'Boom Meat', needPin: false }], pages: [{ pageId: '555555555555', name: 'Boom Meat', ig: 'boom.meat' }] };
   const out = {};
   if (a.phoneId) { const r = await waApi('waLink', a); out.wa = { ok: true, name: r.name, number: r.number }; }
-  if (a.pageId) { await socApi('socLink', a); out.page = { ok: true, name: 'Boom Meat', ig: 'boom.meat' }; }
+  if (a.pageId) { await socApi('socLink', a.pending ? { ...a, token: 'x'.repeat(50) } : a); out.page = { ok: true, name: 'Boom Meat', ig: 'boom.meat' }; }
   return out;
 }
 const META_PERMS = ['whatsapp_business_management', 'whatsapp_business_messaging', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'instagram_basic', 'instagram_manage_messages'];
-ACTS['meta-link'] = () => modal('اربط بيزنس ميتا', `<ol class="ch-steps">
-    <li><b>اعمل مفتاح واحد من ميتا</b><p>في إعدادات البيزنس افتح «مستخدمو النظام»، وادّي المستخدم حساب الواتساب والصفحة وحساب إنستجرام. بعدها دوس <span dir="ltr">Generate token</span> واختار الصلاحيات دي:</p><p class="ch-perm" dir="ltr">${META_PERMS.join('<br>')}</p></li>
-    <li><b>الصق المفتاح</b><p>السيستم هيدوّر بيه على الرقم والصفحة وحساب إنستجرام، وإنت تختار.</p>
-      <label class="fld"><span>المفتاح (Access token)</span><input class="f" id="mt-t" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label></li></ol>
-    <details class="ch-more"><summary>أول مرة تربط ماسنجر وإنستجرام؟</summary><p>مرة واحدة بس. في صفحة تطبيقك في ميتا، افتح إعدادات <span dir="ltr">Webhooks</span> بتاعة ماسنجر وإنستجرام، والصق العنوان والكود، واشترك في <span dir="ltr">messages</span>.</p>
-      <div class="bar"><button type="button" class="btn" data-act="soc-hook">جهّز العنوان والكود</button></div><div id="soc-hook" aria-live="polite"></div></details>
-    <details class="ch-more"><summary>السيستم مش لاقي الرقم أو الصفحة؟</summary><p>اكتب البيانات بإيدك من صفحة تطبيقك في ميتا.</p><div class="bar"><button type="button" class="btn" data-act="wa-link">بيانات واتساب</button><button type="button" class="btn" data-act="soc-link">بيانات الصفحة</button></div></details>
-    <div class="crumb">المفتاح بيتحفظ على السيرفر بس، ومش بيظهر تاني في أي شاشة.</div>`, { saveText: 'دوّر بالمفتاح', save: async () => {
-  const token = val('mt-t').trim(); if (!token) throw new Error('الصق المفتاح الأول');
-  const f = await metaApi('metaFind', { token });
-  if (!f.numbers.length && !f.pages.length) throw new Error('المفتاح مش شايف رقم واتساب ولا صفحة. ادّي مستخدم النظام الأصول دي في بيزنس ميتا وجرّب تاني');
+// one window after a sign-in or a pasted key: what was found, the owner picks, both are linked
+function metaFound(f, base) {
+  if (!f.numbers.length && !f.pages.length) { toast('مفيش رقم واتساب ولا صفحة ظاهرين. اتأكد إنهم متاحين للحساب اللي ربطت بيه', 'bad'); return; }
   const pick = (id, label, rows, text, none) => `<label class="fld"><span>${label}</span><select class="f" id="${id}">${rows.map((r, k) => `<option value="${k}">${esc(text(r))}</option>`).join('')}<option value="">${none}</option></select></label>`;
-  modal('ده اللي لقيناه', `${f.numbers.length ? pick('mt-n', 'رقم الواتساب', f.numbers, n => [n.name, n.number].filter(Boolean).join(' '), 'من غير واتساب') : `<div class="note">${f.can.wa ? 'المفتاح مش شايف رقم واتساب. ادّي مستخدم النظام حساب الواتساب.' : 'المفتاح مافيهوش صلاحيات واتساب.'}</div>`}
+  modal('ده اللي لقيناه', `${f.numbers.length ? pick('mt-n', 'رقم الواتساب', f.numbers, n => [n.name, n.number].filter(Boolean).join(' '), 'من غير واتساب') : `<div class="note">${f.can.wa ? 'مفيش رقم واتساب ظاهر. اتأكد إن حساب الواتساب متاح للحساب اللي ربطت بيه.' : 'الربط ده مافيهوش صلاحيات واتساب.'}</div>`}
     ${f.numbers.some(n => n.needPin) ? '<label class="fld"><span>الرقم السري للتحقق بخطوتين (٦ أرقام)</span><input class="f" id="mt-pin" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off"></label><div class="crumb">الرقم لسه مش مفعّل. لو عليه رقم سري قبل كده اكتبه، ولو مفيش اختار رقم جديد واحتفظ بيه.</div>' : ''}
-    ${f.pages.length ? pick('mt-p', 'صفحة الفيسبوك وإنستجرام', f.pages, p => p.ig ? `${p.name} + @${p.ig}` : p.name, 'من غير صفحة') : `<div class="note">${f.can.ms ? 'المفتاح مش شايف صفحة فيسبوك. ادّي مستخدم النظام الصفحة.' : 'المفتاح مافيهوش صلاحية رسايل الصفحة.'}</div>`}
-    ${f.pages.length && !f.can.ig ? '<div class="note">المفتاح مافيهوش صلاحية رسايل إنستجرام، فالبوت مش هيرد على إنستجرام.</div>' : ''}
+    ${f.pages.length ? pick('mt-p', 'صفحة الفيسبوك وإنستجرام', f.pages, p => p.ig ? `${p.name} + @${p.ig}` : p.name, 'من غير صفحة') : `<div class="note">${f.can.ms ? 'مفيش صفحة فيسبوك ظاهرة. اتأكد إن الصفحة متاحة للحساب اللي ربطت بيه.' : 'الربط ده مافيهوش صلاحية رسايل الصفحة.'}</div>`}
+    ${f.pages.length && !f.can.ig ? '<div class="note">الربط ده مافيهوش صلاحية رسايل إنستجرام، فرسايل إنستجرام مش هتظهر.</div>' : ''}
     <div class="crumb">بعد الربط، البوت يرد على الواتساب. ماسنجر وإنستجرام رسايلهم تظهر في «المحادثات»، والبوت متوقف عليهم لحد ما تشغّله.</div>`, { saveText: 'اربطهم', save: async () => {
     const n = f.numbers[val('mt-n')], p = f.pages[val('mt-p')]; if (!n && !p) throw new Error('اختار رقم الواتساب أو الصفحة');
-    const r = await metaApi('metaLink', { token, ...(n ? { phoneId: n.phoneId, wabaId: n.wabaId, pin: val('mt-pin').trim() } : {}), ...(p ? { pageId: p.pageId } : {}) });
+    const r = await metaApi('metaLink', { ...base, ...(n ? { phoneId: n.phoneId, wabaId: n.wabaId, pin: val('mt-pin').trim() } : {}), ...(p ? { pageId: p.pageId } : {}) });
     const bad = [r.wa && !r.wa.ok ? r.wa.error : '', r.page && !r.page.ok ? r.page.error : ''].filter(Boolean);
     if (r.wa && r.wa.ok) toast('الواتساب اتوصل ✓', 'ok');
     if (r.page && r.page.ok) toast(r.page.ig ? 'ماسنجر وإنستجرام اتوصلوا ✓' : 'ماسنجر اتوصل ✓', 'ok');
     if (bad.length) { loadWa(); loadSoc(); throw new Error(bad.join(' · ')); }
   } });
-  return false; // the second window took this one's place
+}
+async function metaReturn() { // back from Facebook: the one-time code goes to the server, which answers with what the account can reach
+  let r = null; try { r = JSON.parse(sessionStorage.getItem('meta_ret') || 'null'); sessionStorage.removeItem('meta_ret'); } catch (_e) { r = null; }
+  if (!r) return;
+  if (!r.code) { toast('تسجيل الدخول بفيسبوك اتلغى', 'bad'); return; }
+  try { metaFound(await metaApi('metaLogin', { code: r.code, state: r.state }), { pending: true }); } catch (e) { toast(U.safeMsg(e.message), 'bad'); }
+}
+async function metaSignIn() {
+  const r = await metaApi('metaLoginUrl', { redirect: location.origin + location.pathname.replace(/index\.html$/, '') });
+  if (!r.ready) { metaSetup(); return false; }
+  if (!r.url) { metaFound(await metaApi('metaLogin', {}), { pending: true }); return false; } // the training copy has no Facebook to go to
+  location.href = r.url; return false;
+}
+const metaSetup = () => modal('إعداد تسجيل الدخول بفيسبوك', `<div class="note info">مرة واحدة بس. البيانات دي من صفحة تطبيقك في ميتا، وبعدها الربط يبقى بزرار تسجيل الدخول.</div>
+    <label class="fld"><span>رقم التطبيق (App ID)</span><input class="f" id="ms-a" dir="ltr" inputmode="numeric" autocomplete="off"></label>
+    <label class="fld"><span>سر التطبيق (App secret)</span><input class="f" id="ms-s" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label>
+    <label class="fld"><span>رقم إعداد تسجيل الدخول (Configuration ID)</span><input class="f" id="ms-c" dir="ltr" inputmode="numeric" autocomplete="off"></label>
+    <div class="crumb">سر التطبيق بيتحفظ على السيرفر بس، ومش بيظهر تاني في أي شاشة.</div>`, { saveText: 'احفظ وكمّل', save: async () => {
+  const d = { appId: val('ms-a').trim(), secret: val('ms-s').trim(), configId: val('ms-c').trim() };
+  if (!d.appId || !d.secret || !d.configId) throw new Error('املا الخانات التلاتة');
+  await metaApi('metaSetup', d); return metaSignIn();
 } });
+ACTS['meta-link'] = () => modal('اربط بيزنس ميتا', `<p class="ch-lead">سجّل دخول بحساب فيسبوك اللي عليه البيزنس، واختار رقم الواتساب والصفحة. السيستم يربطهم لوحده، من غير أكواد.</p>
+    <details class="ch-more"><summary>أربط بمفتاح بدل تسجيل الدخول</summary><ol class="ch-steps">
+    <li><b>اعمل مفتاح واحد من ميتا</b><p>في إعدادات البيزنس افتح «مستخدمو النظام»، وادّي المستخدم حساب الواتساب والصفحة وحساب إنستجرام. بعدها دوس <span dir="ltr">Generate token</span> واختار الصلاحيات دي:</p><p class="ch-perm" dir="ltr">${META_PERMS.join('<br>')}</p></li>
+    <li><b>الصق المفتاح</b><p>السيستم هيدوّر بيه على الرقم والصفحة وحساب إنستجرام، وإنت تختار.</p>
+      <label class="fld"><span>المفتاح (Access token)</span><input class="f" id="mt-t" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label></li></ol><div class="bar"><button type="button" class="btn" data-act="meta-key">دوّر بالمفتاح</button></div><div class="crumb">المفتاح بيتحفظ على السيرفر بس، ومش بيظهر تاني في أي شاشة.</div></details>
+    <details class="ch-more"><summary>أول مرة تربط ماسنجر وإنستجرام؟</summary><p>مرة واحدة بس. في صفحة تطبيقك في ميتا، افتح إعدادات <span dir="ltr">Webhooks</span> بتاعة ماسنجر وإنستجرام، والصق العنوان والكود، واشترك في <span dir="ltr">messages</span>.</p>
+      <div class="bar"><button type="button" class="btn" data-act="soc-hook">جهّز العنوان والكود</button></div><div id="soc-hook" aria-live="polite"></div></details>
+    <details class="ch-more"><summary>السيستم مش لاقي الرقم أو الصفحة؟</summary><p>اكتب البيانات بإيدك من صفحة تطبيقك في ميتا.</p><div class="bar"><button type="button" class="btn" data-act="wa-link">بيانات واتساب</button><button type="button" class="btn" data-act="soc-link">بيانات الصفحة</button></div></details>`, { saveText: 'سجّل دخول بفيسبوك', save: metaSignIn });
+ACTS['meta-key'] = async () => {
+  const token = val('mt-t').trim(); if (!token) { toast('الصق المفتاح الأول', 'bad'); return; }
+  try { metaFound(await metaApi('metaFind', { token }), { token }); } catch (e) { toast(U.safeMsg(e.message), 'bad'); }
+};
 ACTS['wa-link'] = () => modal('اربط واتساب', `<div class="note info">البيانات دي من صفحة تطبيقك في ميتا: WhatsApp ثم API Setup. المفتاح يكون دايم (System User) عشان ميقفش بعد يوم.</div>
     <label class="fld"><span>رقم التعريف (Phone number ID)</span><input class="f" id="wa-p" dir="ltr" inputmode="numeric" autocomplete="off"></label>
     <label class="fld"><span>رقم حساب واتساب (WhatsApp Business Account ID)</span><input class="f" id="wa-w" dir="ltr" inputmode="numeric" autocomplete="off"></label>
@@ -974,11 +1003,11 @@ ACTS['wa-unlink'] = () => modal('افصل الرقم', '<div class="note bad">ا
 let AI_DEMO = { linked: false };
 async function aiApi(op, a) { // the training copy plays the same steps on made-up data
   if (U.LIVE) return (await U.api(op, a || {})).result;
-  if (op === 'aiSave') { if (!/^[A-Za-z0-9_.-]{30,300}$/.test(a.key)) throw new Error('المفتاح ناقص أو فيه مسافات، انسخه كامل من جوجل'); AI_DEMO = { linked: true, state: 'ok', tail: a.key.slice(-4), n: 1240, usd: 1.21, last: Date.now() - 180000 }; }
+  if (op === 'aiSave') { if (!/^[A-Za-z0-9_.-]{30,300}$/.test(a.key)) throw new Error('المفتاح ناقص أو فيه مسافات، انسخه كامل من جوجل'); AI_DEMO = { linked: true, state: 'ok', tail: a.key.slice(-4), n: 1240, usd: 1.21, est: 1.44, last: Date.now() - 180000 }; }
   if (op === 'aiRemove') AI_DEMO = { linked: false };
   return { ...AI_DEMO };
 }
-const AI_URL = { signup: 'https://accounts.google.com/signup', pay: 'https://aistudio.google.com/projects', keys: 'https://aistudio.google.com/api-keys', bill: 'https://aistudio.google.com/billing' };
+const AI_URL = { signin: 'https://aistudio.google.com/', pay: 'https://aistudio.google.com/projects', keys: 'https://aistudio.google.com/api-keys', bill: 'https://aistudio.google.com/billing' };
 const AI_STATE = { ok: ['ok', 'شغال', ''], credit: ['bad', 'الرصيد خلص', 'البوت بيرد بالقوايم والأزرار بس. اشحن الرصيد في جوجل، وبعدها دوس «جرّب المفتاح».'], key: ['bad', 'المفتاح وقف', 'المفتاح اتلغى أو اتغير في جوجل. اعمل مفتاح جديد، ودوس «غيّر المفتاح».'],
   denied: ['bad', 'المفتاح مالوش صلاحية', 'المفتاح ده مش مسموحله يستخدم Gemini. اعمل مفتاح جديد من Google AI Studio، ودوس «غيّر المفتاح».'], free: ['warn', 'على الحد المجاني', 'الدفع لسه مش متفعّل في جوجل، فبعض الرسايل بتترفض. فعّل الدفع، وبعدها دوس «جرّب المفتاح».'],
   cap: ['warn', 'وصل لحد اليوم', 'البوت رد على ٣٠٠٠ رسالة النهارده، ووقفنا الاستهلاك عشان الرصيد. هيرجع لوحده بكرة.'] };
@@ -996,14 +1025,14 @@ async function loadAi() {
   const [tone, label, tip] = AI_STATE[w.state] || AI_STATE.ok;
   st.innerHTML = `<span class="chip ch-${tone}"><i aria-hidden="true"></i>${label}</span>`;
   box.innerHTML = `${tip ? `<div class="note ${tone}" style="margin-bottom:14px">${tip}</div>` : ''}
-    <dl class="ch-dl"><div><dt>ردود الشهر ده</dt><dd>${Number(w.n).toLocaleString('en-US')}</dd></div><div><dt>التكلفة التقريبية</dt><dd dir="ltr">$${Number(w.usd).toFixed(2)}</dd></div>
+    <dl class="ch-dl"><div><dt>ردود الشهر ده</dt><dd>${Number(w.n).toLocaleString('en-US')}</dd></div><div><dt>تكلفة الشهر لحد دلوقتي</dt><dd dir="ltr">$${Number(w.usd).toFixed(2)}</dd></div><div><dt>المتوقع لآخر الشهر</dt><dd dir="ltr">$${Number(w.est || 0).toFixed(2)}</dd></div>
       <div><dt>آخر رد</dt><dd>${w.last ? waAgo(w.last) : 'لسه مفيش'}</dd></div><div><dt>المفتاح</dt><dd dir="ltr">•••• ${esc(w.tail)}</dd></div></dl>
-    <p class="crumb ch-lead">الرصيد الباقي بيظهر عند جوجل بس. شغّل هناك الشحن التلقائي (Auto-reload) عشان البوت ما يقفش فجأة.</p>
+    <p class="crumb ch-lead">الأرقام دي تقدير من عدد الردود. الفاتورة الفعلية والرصيد الباقي عند جوجل. شغّل هناك الشحن التلقائي (Auto-reload) عشان البوت ما يقفش فجأة.</p>
     <div class="bar">${w.state === 'free' ? outLink(AI_URL.pay, 'فعّل الدفع', 'p') : outLink(AI_URL.bill, 'اشحن الرصيد', 'p')}<button class="btn" data-act="ai-test">جرّب المفتاح</button><button class="btn" data-act="ai-link">غيّر المفتاح</button><button class="btn dan" data-act="ai-remove">شيل المفتاح</button></div>`;
 }
 ACTS['ai-refresh'] = () => loadAi();
 ACTS['ai-link'] = () => modal('إعداد الذكاء الاصطناعي', `<ol class="ch-steps">
-    <li><b>ادخل بحساب جوجل</b><p>استخدم حساب باسم الشركة. لو مفيش حساب خالص، اعمله من هنا وارجع كمّل.</p><div class="bar">${outLink(AI_URL.signup, 'اعمل حساب جوجل')}</div></li>
+    <li><b>سجّل دخول بجوجل</b><p>ادخل بحساب جوجل بتاع الشركة.</p><div class="bar">${outLink(AI_URL.signin, 'سجّل دخول بجوجل')}</div></li>
     <li><b>فعّل الدفع</b><p>ادخل بالحساب، ودوس <span dir="ltr">Set up billing</span>، واشحن رصيد. أقل شحنة غالبًا ٥ دولار. بيانات الكارت بتتكتب عند جوجل بس.</p><div class="bar">${outLink(AI_URL.pay, 'افتح صفحة الدفع')}</div></li>
     <li><b>اعمل المفتاح والصقه هنا</b><p>دوس <span dir="ltr">Create API key</span>، واختار نفس المشروع اللي فعّلت عليه الدفع، وانسخ المفتاح.</p><div class="bar">${outLink(AI_URL.keys, 'افتح صفحة المفاتيح')}</div>
       <label class="fld"><span>المفتاح (API key)</span><input class="f" id="ai-k" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label></li></ol>
